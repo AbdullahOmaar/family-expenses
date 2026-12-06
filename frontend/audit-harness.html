@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>فحص تخطيط الشاشات — أداة اختبار</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<!-- أداة اختبار فقط: بترسم كل شاشة على عرض موبايل وتقيس أي نص بيتزنق
+     أو زرار بيتقص، وبتطبع النتيجة JSON في عنصر #out. -->
+<div class="app">
+  <main>
+    <section class="screen active" id="screen-home"></section>
+    <section class="screen" id="screen-installments"></section>
+    <section class="screen" id="screen-bills"></section>
+    <section class="screen" id="screen-add"></section>
+    <section class="screen" id="screen-manage"></section>
+    <section class="screen" id="screen-reminders"></section>
+    <section class="screen" id="screen-report"></section>
+    <section class="screen" id="screen-roles"></section>
+    <section class="screen" id="screen-members"></section>
+    <section class="screen" id="screen-budgets"></section>
+    <section class="screen" id="screen-goals"></section>
+    <section class="screen" id="screen-gold"></section>
+    <section class="screen" id="screen-sms"></section>
+    <section class="screen" id="screen-lock"></section>
+    <section class="screen" id="screen-security"></section>
+    <section class="screen" id="screen-onboarding"></section>
+    <section class="screen" id="screen-settings"></section>
+    <section class="screen" id="screen-obligation"></section>
+    <section class="screen" id="screen-receivables"></section>
+    <section class="screen" id="screen-seasonal"></section>
+    <section class="screen" id="screen-requests"></section>
+    <section class="screen" id="screen-freed"></section>
+    <section class="screen" id="screen-wallets"></section>
+    <section class="screen" id="screen-calendar"></section>
+    <section class="screen" id="screen-subscriptions"></section>
+    <section class="screen" id="screen-zakat"></section>
+    <section class="screen" id="screen-debtplan"></section>
+  </main>
+  <nav class="bottom-nav" aria-label="التنقل">
+    <button class="nav-btn" data-route="home" type="button"><span>الرئيسية</span></button>
+    <button class="nav-btn" data-route="installments" type="button"><span>الأقساط</span></button>
+    <button class="nav-btn" data-route="bills" type="button"><span>الفواتير</span></button>
+    <button class="nav-btn" data-route="add" type="button"><span>إضافة</span></button>
+  </nav>
+</div>
+<div id="cloud-banner" class="cloud-banner" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<pre id="out" data-audit="1" style="white-space:pre-wrap;font-size:12px;padding:8px">…</pre>
+
+<script src="data.js"></script>
+<script src="store.js"></script>
+<script src="api.js"></script>
+<script src="sync.js"></script>
+<script src="cloud.js"></script>
+<script src="app.js"></script>
+<script>
+(function () {
+  const params = new URLSearchParams(location.search);
+  // بنقيس على عرض الـviewport الفعلي (مش رقم مكتوب) عشان الفحص ما يغلطش.
+  const width = document.documentElement.clientWidth || parseInt(params.get("w") || "358", 10);
+  const only = params.get("r"); // شاشة واحدة (اختياري)
+  Store.updateSettings({ onboarded: true });
+  // شاشة تفاصيل الالتزام محتاجة معرّف — بنستخدم أول التزام في البذرة.
+  const firstOb = (Store.state.obligations || [])[0];
+  const problems = [];
+  // استثناءات مقصودة: خلايا شبكة التقويم (٧ أعمدة في عرض الموبايل)
+  // عرضها ~٤٢px بالتصميم، فمش عيب إنها أضيق من ٥٦px.
+  const NARROW_EXEMPT = ["cal-cell"];
+  const routes = Object.keys(ROUTES).filter((r) => !only || r === only);
+
+  function label(el) {
+    const txt = (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40);
+    const cls = el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).join(".") : "";
+    return el.tagName.toLowerCase() + cls + (txt ? " «" + txt + "»" : "");
+  }
+
+  function auditScreen(route) {
+    if (route === "obligation" && firstOb) currentObligationId = firstOb.id;
+    showScreen(route);
+    const sec = document.getElementById(ROUTES[route].el);
+    if (!sec) return;
+    const found = [];
+    // ١) أي عنصر محتواه أعرض من إطاره (نص أو زرار بيتقص أفقياً)
+    sec.querySelectorAll("*").forEach((el) => {
+      if (el.closest(".screen:not(.active)")) return;
+      const style = getComputedStyle(el);
+      if (style.display === "none" || style.visibility === "hidden") return;
+      if (el.clientWidth === 0) return;
+      const overflowX = el.scrollWidth - el.clientWidth;
+      if (overflowX > 1 && style.overflowX !== "auto" && style.overflowX !== "scroll") {
+        found.push({ kind: "overflow-x", px: overflowX, el: label(el) });
+      }
+      // ٢) زرار نصه مقطوع رأسياً (الأزرار الأيقونية مستثناة — مالهاش نص)
+      const btnText = (el.textContent || "").trim();
+      const exempt = NARROW_EXEMPT.some((c) => el.classList.contains(c));
+      if (el.tagName === "BUTTON" && btnText && !el.classList.contains("icon-btn")) {
+        const overflowY = el.scrollHeight - el.clientHeight;
+        if (overflowY > 1) found.push({ kind: "button-clipped", px: overflowY, el: label(el) });
+        if (!exempt && el.getBoundingClientRect().width < 56) {
+          found.push({ kind: "button-too-narrow", px: Math.round(el.getBoundingClientRect().width), el: label(el) });
+        }
+      }
+    });
+    // ٣) الصفحة نفسها بتسحب أفقياً — بنقول مين العنصر اللي خارج الشاشة
+    if (document.documentElement.scrollWidth > width + 1) {
+      const culprits = [];
+      document.querySelectorAll("body *").forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) return;
+        if (r.right > width + 1 || r.left < -1) {
+          culprits.push({ el: label(el), left: Math.round(r.left), right: Math.round(r.right) });
+        }
+      });
+      found.push({
+        kind: "page-overflow",
+        px: document.documentElement.scrollWidth - width,
+        el: "body",
+        culprits: culprits.slice(0, 6),
+      });
+    }
+    found.forEach((f) => problems.push(Object.assign({ route }, f)));
+  }
+
+  routes.forEach(auditScreen);
+  document.getElementById("out").textContent = JSON.stringify({ width, checked: routes.length, problems }, null, 1);
+  window.__auditDone = true;
+  // لو طلبنا صورة لعنصر معيّن، بنوديه في نص الشاشة.
+  const focus = params.get("f");
+  if (focus) {
+    const target = document.querySelector(focus);
+    if (target) target.scrollIntoView({ block: "center" });
+  }
+})();
+</script>
+</body>
+</html>

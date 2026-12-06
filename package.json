@@ -10,7 +10,10 @@
     "test:shell": "node frontend/test-shell.cjs",
     "test:cloud": "node frontend/test-cloud.cjs",
     "serve:backend": "python3 backend/server.py",
-    "serve:frontend": "python3 -m http.server 8123"
+    "serve:frontend": "python3 -m http.server 8123",
+    "dev": "bash run.sh",
+    "build:web": "bash scripts/build-web.sh",
+    "test:layout": "node frontend/audit-layout.cjs"
   },
   "devDependencies": {
     "jsdom": "^24.1.3"

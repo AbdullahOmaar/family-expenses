@@ -49,7 +49,7 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("التنقل السفلي ٤ تبويبات", [...d.querySelectorAll(".bottom-nav .nav-btn")].map((b) => b.dataset.route), ["home", "installments", "bills", "add"]);
     check("عنصر التوست موجود", !!d.getElementById("toast"), true);
     check("لافتة المزامنة موجودة ومخفية", [!!d.getElementById("cloud-banner"), d.getElementById("cloud-banner").hidden], [true, true]);
-    check("ترتيب السكربتات", [...d.querySelectorAll("script[src]")].map((x) => x.getAttribute("src").replace("frontend/", "")), ["data.js", "store.js", "api.js", "sync.js", "cloud.js", "app.js"]);
+    check("ترتيب السكربتات", [...d.querySelectorAll("script[src]")].map((x) => x.getAttribute("src").replace("frontend/", "")), ["data.js", "store.js", "config.js", "api.js", "sync.js", "cloud.js", "app.js"]);
     check("مفيش أخطاء تحميل", errors, []);
 
     // عدّي التأهيل لو ظاهر (٣ خطوات) لحد ما نوصل لشاشة عادية

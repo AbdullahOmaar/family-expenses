@@ -63,6 +63,9 @@
     DEFAULT_FAMILY,
 
     get baseUrl() {
+      // إعدادات النشر (frontend/config.js) بتيجي قبل أي حاجة.
+      const cfg = root.IDEA07_CONFIG && root.IDEA07_CONFIG.apiBase;
+      if (cfg) return String(cfg).replace(/\/+$/, "");
       const saved = storageGet(BASE_KEY);
       if (saved) return saved;
       const loc = root.location;

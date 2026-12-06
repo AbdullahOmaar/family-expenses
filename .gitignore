@@ -11,6 +11,9 @@ dev/
 *.pem
 *.key
 
+# مخرجات البناء
+dist/
+
 # أدوات
 node_modules/
 __pycache__/
