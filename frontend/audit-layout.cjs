@@ -140,6 +140,10 @@ async function getVersion(port, tries) {
     console.log("TEST LAYOUT: SKIP (مفيش Chrome/Chromium على الجهاز)");
     process.exit(0);
   }
+  if (typeof WebSocket === "undefined") {
+    console.log("TEST LAYOUT: SKIP (Node أقدم من 21 — مفيش WebSocket مدمج)");
+    process.exit(0);
+  }
   if (spawnSync("python3", ["--version"]).status !== 0) {
     console.log("TEST LAYOUT: SKIP (مفيش python3 لتشغيل سيرفر الملفات)");
     process.exit(0);
