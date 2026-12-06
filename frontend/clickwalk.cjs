@@ -168,6 +168,16 @@ async function getVersion(port, tries) {
         if (r.err) found.push({ label: r.label, error: r.err });
         else if (!r.changed) found.push({ label: r.label, dead: true, html: r.html });
       }
+      // مسار التعديل الكامل (تعديل → حفظ → إلغاء) على الشاشتين اللي فيهم تعديل
+      if (route === "receivables" || route === "seasonal") {
+        const rawFlow = await evalJs(`JSON.stringify(window.__editFlow ? window.__editFlow(${JSON.stringify(route)}) : [])`);
+        let flow = [];
+        try { flow = JSON.parse(rawFlow); } catch (e) {}
+        flow.forEach((c) => {
+          console.log(`    ${c.ok ? "PASS" : "FAIL"} ${c.check}${c.ok || !c.detail ? "" : " — " + c.detail}`);
+          if (!c.ok) found.push({ label: c.check, error: c.detail || "فحص فاشل" });
+        });
+      }
       found.forEach((f) => all.push(Object.assign({ route }, f)));
       console.log(`  ${route}: ${count || 0} عنصر — ${found.length} ملاحظة`);
       if (shotsDir && found.length) {

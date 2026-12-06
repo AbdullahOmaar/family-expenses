@@ -147,6 +147,78 @@
       const toastEl = document.getElementById("toast");
       return [location.hash, sec ? sec.innerHTML.length : 0, JSON.stringify(Store.state).length, toastEl ? toastEl.textContent : ""].join("|");
     };
+    // بذرة للفحص: مستحق مفتوح وخطة موسمية — عشان أزرار التعديل/الحفظ/الإلغاء تتجرّب فعلًا
+    if (!Store.receivables().length) {
+      try { Store.addReceivable({ debtor: "أحمد فحص", amount: 1200, due: "2026-12-25" }); } catch (e) {}
+    }
+    if (!Store.seasonalPlans().length) {
+      try { Store.addSeasonalPlan({ name: "دخول مدارس فحص", target: 6000, due: "2027-09-01" }); } catch (e) {}
+    }
+
+    // مسار التعديل كامل: تعديل → تغيير قيمة → حفظ → تعديل تاني → إلغاء
+    window.__editFlow = (route) => {
+      const out = [];
+      const add = (name, ok, detail) => out.push({ check: name, ok: !!ok, detail: detail || "" });
+      if (route === "receivables") {
+        const r = Store.receivables()[0];
+        showScreen(route);
+        const editBtn = document.querySelector(`[data-rec-edit="${r.id}"]`);
+        add("زرار تعديل المستحق ظاهر", !!editBtn);
+        if (!editBtn) return out;
+        editBtn.click();
+        const amountEl = document.getElementById("rec-edit-amount-" + r.id);
+        add("الضغط على تعديل بيفتح الفورم", !!amountEl);
+        if (!amountEl) return out;
+        add("الفورم جاي بالقيمة الحالية", amountEl.value === String(r.amount), amountEl.value + " vs " + r.amount);
+        amountEl.value = "1450";
+        document.querySelector(`[data-rec-save="${r.id}"]`).click();
+        add("الحفظ غيّر المبلغ فعلًا", Store.receivableById(r.id).amount === 1450, String(Store.receivableById(r.id).amount));
+        add("الفورم اتقفل بعد الحفظ", !document.getElementById("rec-edit-amount-" + r.id));
+        const editBtn2 = document.querySelector(`[data-rec-edit="${r.id}"]`);
+        if (editBtn2) {
+          editBtn2.click();
+          const amt2 = document.getElementById("rec-edit-amount-" + r.id);
+          if (amt2) amt2.value = "9999";
+          const cancel = document.querySelector("[data-rec-edit-cancel]");
+          add("زرار الإلغاء موجود", !!cancel);
+          if (cancel) cancel.click();
+          add("الإلغاء قفل الفورم", !document.getElementById("rec-edit-amount-" + r.id));
+          add("الإلغاء ما غيّرش القيمة", Store.receivableById(r.id).amount === 1450, String(Store.receivableById(r.id).amount));
+        }
+        return out;
+      }
+      if (route === "seasonal") {
+        const p = Store.seasonalPlans()[0];
+        showScreen(route);
+        const editBtn = document.querySelector(`[data-sea-edit="${p.id}"]`);
+        add("زرار تعديل الخطة ظاهر", !!editBtn);
+        if (!editBtn) return out;
+        editBtn.click();
+        const targetEl = document.getElementById("sea-edit-target-" + p.id);
+        add("الضغط على تعديل بيفتح الفورم", !!targetEl);
+        if (!targetEl) return out;
+        add("الفورم جاي بالقيمة الحالية", targetEl.value === String(p.target), targetEl.value + " vs " + p.target);
+        targetEl.value = "7500";
+        document.querySelector(`[data-sea-edit-save="${p.id}"]`).click();
+        const after = Store.seasonalPlans().find((x) => x.id === p.id);
+        add("الحفظ غيّر الهدف فعلًا", after && after.target === 7500, after ? String(after.target) : "مفيش خطة");
+        add("الفورم اتقفل بعد الحفظ", !document.getElementById("sea-edit-target-" + p.id));
+        const editBtn2 = document.querySelector(`[data-sea-edit="${p.id}"]`);
+        if (editBtn2) {
+          editBtn2.click();
+          const t2 = document.getElementById("sea-edit-target-" + p.id);
+          if (t2) t2.value = "1";
+          const cancel = document.querySelector("[data-sea-edit-cancel]");
+          add("زرار الإلغاء موجود", !!cancel);
+          if (cancel) cancel.click();
+          add("الإلغاء قفل الفورم", !document.getElementById("sea-edit-target-" + p.id));
+          const after2 = Store.seasonalPlans().find((x) => x.id === p.id);
+          add("الإلغاء ما غيّرش الهدف", after2 && after2.target === 7500, after2 ? String(after2.target) : "مفيش خطة");
+        }
+        return out;
+      }
+      return out;
+    };
     window.__walkCount = (route) => controlsOf(route).length;
     window.__walkOne = (route, i) => {
       location.hash = "#/" + route;
