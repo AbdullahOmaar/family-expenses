@@ -276,6 +276,64 @@
     return { ok: true };
   }
 
+  /** أرقام الداشبورد من السيرفر — نفس حساب السيرفر (محافظ/ذهب/ديون/اشتراكات). */
+  async function dashboard() {
+    if (!Api || !Api.token) return { skipped: true, reason: "not_signed_in" };
+    try {
+      const data = await Api.dashboard();
+      status.online = true;
+      status.lastError = null;
+      return { ok: true, data };
+    } catch (e) {
+      if (e && e.code === "offline") status.online = false;
+      else status.lastError = (e && (e.code || e.message)) || "error";
+      emitChange();
+      return { ok: false, error: status.lastError || "offline" };
+    }
+  }
+
+  /** التقرير الشهري من السيرفر لشهر محدد (YYYY-MM) أو الشهر الحالي. */
+  async function report(month) {
+    if (!Api || !Api.token) return { skipped: true, reason: "not_signed_in" };
+    try {
+      const data = await Api.reportMonthly(month);
+      status.online = true;
+      status.lastError = null;
+      return { ok: true, data };
+    } catch (e) {
+      if (e && e.code === "offline") status.online = false;
+      else status.lastError = (e && (e.code || e.message)) || "error";
+      emitChange();
+      return { ok: false, error: status.lastError || "offline" };
+    }
+  }
+
+  /** تنزيل تصدير من السيرفر: kind = "xlsx" | "pdf". */
+  async function downloadExport(kind, month) {
+    if (!Api || !Api.token) return { skipped: true, reason: "not_signed_in" };
+    try {
+      const out = kind === "pdf" ? await Api.exportPdf(month) : await Api.exportXlsx(month);
+      const doc = root.document;
+      if (!doc || typeof doc.createElement !== "function" || !doc.body || !root.URL || typeof root.URL.createObjectURL !== "function") {
+        return { ok: true, filename: out.filename, blob: out.blob, downloaded: false };
+      }
+      const url = root.URL.createObjectURL(out.blob);
+      const a = doc.createElement("a");
+      a.href = url;
+      a.download = out.filename;
+      doc.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => root.URL.revokeObjectURL(url), 4000);
+      return { ok: true, filename: out.filename, downloaded: true };
+    } catch (e) {
+      if (e && e.code === "offline") status.online = false;
+      else status.lastError = (e && (e.code || e.message)) || "error";
+      emitChange();
+      return { ok: false, error: status.lastError || "offline" };
+    }
+  }
+
   function publicStatus() {
     return Object.assign({}, status);
   }
@@ -387,6 +445,9 @@
     signOut,
     pullNow,
     flushNow,
+    dashboard,
+    report,
+    downloadExport,
     status: publicStatus,
     statusText,
     on,

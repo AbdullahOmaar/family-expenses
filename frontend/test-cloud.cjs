@@ -257,6 +257,33 @@ conn.commit(); conn.close()
     check("سحب أول مرة من السيرفر", Store.state.salary, 25000);
     check("الالتزامات جت من السيرفر", Store.state.obligations.length > 0, true);
 
+    // ---------- الداشبورد / التقرير / التصدير من السيرفر ----------
+    const dash = await Cloud.dashboard();
+    check("الداشبورد من السيرفر", dash.ok, true);
+    check("داشبورد: الراتب", dash.data && dash.data.salary, 25000);
+    check("داشبورد: إجمالي المحافظ رقم", typeof (dash.data || {}).walletsTotal, "number");
+    check("داشبورد: الالتزامات القادمة", Array.isArray((dash.data || {}).upcoming), true);
+
+    const rep = await Cloud.report("2026-12");
+    check("تقرير الشهر من السيرفر", rep.ok, true);
+    check("تقرير: فيه أكبر 3 بنود", ((rep.data || {}).top3 || []).length, 3);
+    check("تقرير: إجمالي الالتزامات رقم", typeof (rep.data || {}).total, "number");
+
+    const xlsx = await Api.exportXlsx("2026-12");
+    const xbytes = new Uint8Array(await xlsx.blob.arrayBuffer());
+    check("Excel: الاسم", xlsx.filename, "report-2026-12.xlsx");
+    check("Excel: ملف zip فعلي (PK)", [xbytes[0], xbytes[1]], [80, 75]);
+    check("Excel: حجم معقول", xbytes.length > 1000, true);
+
+    const pdf = await Api.exportPdf("2026-12");
+    const pdfText = await pdf.blob.text();
+    check("PDF: اسم صفحة الطباعة", pdf.filename, "report-2026-12.html");
+    check("PDF: صفحة طباعة عربية", pdfText.includes("تقرير مصاريف العيلة والفواتير"), true);
+
+    const dl = await Cloud.downloadExport("xlsx", "2026-12");
+    if (process.env.DBG) console.log("    DBG dl", JSON.stringify(dl));
+    check("تنزيل من السيرفر بلا متصفح بيرجع الملف", [dl.ok, dl.downloaded], [true, false]);
+
     // كتابة محلية → السيرفر
     const beforeCount = Store.state.expenses.length;
     Store.addExpense(275, "أكل وشرب");

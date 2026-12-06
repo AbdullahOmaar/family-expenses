@@ -706,13 +706,34 @@ class Handler(BaseHTTPRequestHandler):
     def send_json(self, status, obj):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
+        self._cors()
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
+    def _cors(self):
+        """ترويسات CORS — الواجهة بتتخدم من منفذ تاني (أو ملف محلي) في التطوير،
+        والتوكن في هيدر Authorization (بلا كوكيز)، فانعكاس Origin آمن هنا."""
+        origin = self.headers.get("Origin")
+        self.send_header("Access-Control-Allow-Origin", origin if origin else "*")
+        self.send_header("Vary", "Origin")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Max-Age", "600")
+        # عشان الواجهة تقرأ اسم ملف التصدير من Content-Disposition
+        self.send_header("Access-Control-Expose-Headers", "Content-Disposition")
+
+    def do_OPTIONS(self):
+        """preflight — قبل أي طلب فيه Authorization/JSON من أصل تاني."""
+        self.send_response(204)
+        self._cors()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def send_bytes(self, status, body, content_type, filename=None):
         self.send_response(status)
+        self._cors()
         self.send_header("Content-Type", content_type)
         if filename:
             self.send_header("Content-Disposition", f'attachment; filename="{filename}"')

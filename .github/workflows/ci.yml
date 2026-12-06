@@ -10,6 +10,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      # verify-step1.sh بيبني قاعدة SQLite بـsqlite3 CLI
+      - name: تثبيت sqlite3
+        run: sudo apt-get update && sudo apt-get install -y sqlite3
       - name: تشغيل كل فحوص الباك إند
         run: ./backend/run-tests.sh
   frontend:
@@ -19,5 +22,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: اختبارات طبقة الربط
+          cache: npm
+      # jsdom لاختبار الشل (test-shell.cjs) — بلا node_modules في الريبو
+      - name: تثبيت الاعتماديات
+        run: npm ci
+      - name: اختبارات الربط + الشل + المزامنة
         run: ./frontend/run-tests.sh

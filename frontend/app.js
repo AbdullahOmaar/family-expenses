@@ -12,6 +12,11 @@ const state = {
   amount: 0,
   category: Store.state.quickAdd.defaultCategory,
 };
+// بيانات السيرفر (لو متصل) — الداشبورد والتقرير الشهري.
+let serverDash = null;
+let serverReport = null;
+let serverReportMonth = "";
+const cloudOn = () => typeof Cloud !== "undefined" && Cloud.status().signedIn;
 // تاريخ إيصال مقروء (ISO) — يُستخدم عند الحفظ بدلاً من تاريخ اليوم.
 let receiptDate = null;
 
@@ -83,6 +88,110 @@ function rolloverLine(o) {
 }
 
 /* ---------- 1) لوحة الشهر ---------- */
+/* مفتاح الشهر YYYY-MM (للتقرير من السيرفر). */
+function monthKey(d) {
+  const x = d || new Date();
+  return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0");
+}
+
+/* ---------- أرقام السيرفر (اختيارية — بتظهر بس لو متصل) ---------- */
+function renderServerDash() {
+  if (!cloudOn()) return "";
+  if (!serverDash) {
+    return `
+  <div class="section-title"><h2>ملخص السيرفر</h2></div>
+  <div class="card form-card">
+    <p class="due">بنجيب أرقام العيلة من السيرفر…</p>
+    <div class="btn-row"><button class="btn secondary" id="serverDashBtn" type="button">جيب أرقام السيرفر</button></div>
+  </div>`;
+  }
+  const d = serverDash;
+  const money2 = (n) => `<span class="num">${fmt(Math.round(n || 0))}</span> ${curLabel()}`;
+  return `
+  <div class="section-title"><h2>ملخص السيرفر — ${d.monthLabel || ""}</h2></div>
+  <div class="card form-card">
+    <div class="list-row">
+      <span class="icon-tile">${icon("wallet")}</span>
+      <div class="grow"><div class="name">إجمالي المحافظ</div><div class="due">على السيرفر</div></div>
+      <div class="end"><div class="amount num">${fmt(Math.round(d.walletsTotal || 0))}</div></div>
+    </div>
+    <div class="list-row">
+      <span class="icon-tile">${icon("chart")}</span>
+      <div class="grow"><div class="name">قيمة الذهب</div><div class="due">بأسعار السيرفر</div></div>
+      <div class="end"><div class="amount num">${fmt(Math.round(d.goldTotal || 0))}</div></div>
+    </div>
+    <div class="list-row">
+      <span class="icon-tile">${icon("flag")}</span>
+      <div class="grow"><div class="name">ديون متبقية</div><div class="due">خطة السداد</div></div>
+      <div class="end"><div class="amount num">${fmt(Math.round(d.debtsTotalRemaining || 0))}</div></div>
+    </div>
+    <div class="list-row">
+      <span class="icon-tile">${icon("calendar")}</span>
+      <div class="grow"><div class="name">اشتراكات شهرية</div><div class="due">الاشتراكات النشطة</div></div>
+      <div class="end"><div class="amount num">${fmt(Math.round(d.subscriptionsMonthlyTotal || 0))}</div></div>
+    </div>
+    ${d.receivablesCount ? `<div class="list-row">
+      <span class="icon-tile">${icon("users")}</span>
+      <div class="grow"><div class="name">مستحقات مفتوحة</div><div class="due">${d.receivablesCount} مستحق</div></div>
+      <div class="end"><div class="amount num">${fmt(Math.round(d.receivablesOpen || 0))}</div></div>
+    </div>` : ""}
+    <p class="due">المتاح هذا الأسبوع على السيرفر: ${money2(d.weeklyAvailable)} — المتبقي بعد الالتزامات: ${money2(d.remaining)}.</p>
+    <div class="btn-row"><button class="btn secondary" id="serverDashBtn" type="button">تحديث الأرقام</button></div>
+  </div>`;
+}
+
+async function loadServerDash() {
+  if (!cloudOn()) return;
+  const res = await Cloud.dashboard();
+  if (res.ok) {
+    serverDash = res.data;
+    if (currentRoute() === "home") showScreen("home");
+  }
+}
+
+function renderServerReport() {
+  if (!cloudOn()) return "";
+  const month = serverReportMonth || monthKey(new Date());
+  const head = `
+  <div class="section-title"><h2>التقرير من السيرفر</h2></div>
+  <div class="card form-card">
+    <div class="form-row">
+      <label>الشهر
+        <input class="field-input" type="month" id="serverReportMonth" value="${month}">
+      </label>
+    </div>
+    <div class="btn-row"><button class="btn secondary" id="serverReportBtn" type="button">جيب تقرير السيرفر</button></div>`;
+  if (!serverReport || serverReportMonth !== month) {
+    return head + `<p class="due">أرقام التقرير فوق محسوبة هنا في الجهاز. «جيب تقرير السيرفر» بيقرأ نفس الشهر من قاعدة السيرفر.</p></div>`;
+  }
+  const r = serverReport;
+  const top = (r.top3 || []).map((i, idx) => `<div class="list-row">
+      <span class="icon-tile">${icon("chart")}</span>
+      <div class="grow"><div class="name">${idx + 1}. ${esc(i.obligation.title)}</div><div class="due">${KIND_LABELS[i.obligation.type] || ""}</div></div>
+      <div class="end"><div class="amount num">${fmt(i.amount)}</div></div>
+    </div>`).join("");
+  const diff = r.diff === null || r.diff === undefined ? "لا مقارنة بالشهر الماضي"
+    : r.diff > 0 ? `أكثر من الشهر الماضي بـ ${fmt(r.diff)}` : r.diff < 0 ? `أقل من الشهر الماضي بـ ${fmt(-r.diff)}` : "نفس الشهر الماضي";
+  return head + `
+    <p class="due">${r.monthLabel} — من قاعدة السيرفر: التزامات <span class="num">${fmt(r.total)}</span> ${curLabel()}، مصاريف <span class="num">${fmt(r.expensesTotal)}</span> ${curLabel()} (${r.expensesCount}) — ${diff}.</p>
+    ${top}
+    <p class="due">التصدير من السيرفر بينزل ملف جاهز بلا مكتبات خارجية.</p>
+  </div>`;
+}
+
+async function loadServerReport() {
+  const el = $("#serverReportMonth");
+  const month = (el && el.value) || monthKey(new Date());
+  serverReportMonth = month;
+  const res = await Cloud.report(month);
+  if (res.ok) {
+    serverReport = res.data;
+    showScreen("report");
+  } else {
+    toast("مقدرناش نجيب تقرير السيرفر: " + (res.error || "خطأ"));
+  }
+}
+
 function renderHome() {
   const s = Store.state;
   const today = new Date();
@@ -228,6 +337,7 @@ function renderHome() {
     <a class="card hub-card" href="#/zakat"><span class="icon-tile">${icon("check")}</span><div><div class="name">حاسبة الزكاة</div><div class="due">${(() => { const z = Store.zakatCalc(); return z.due ? `زكاة مستحقة: ${fmt(z.zakat)} ${curLabel()}` : "لا زكاة مستحقة"; })()}</div></div></a>
     <a class="card hub-card" href="#/debtplan"><span class="icon-tile">${icon("flag")}</span><div><div class="name">خطة سداد الديون</div><div class="due">المتبقي الكلي للديون: ${fmt(Store.debtPlanTotals().totalRemaining)} ${curLabel()}</div></div></a>
   </div>
+  ${renderServerDash()}
   <p class="version-note">${s.versionNote}</p>`;
 }
 
@@ -1638,6 +1748,8 @@ function renderReport() {
     ${r.gamayaIncome > 0 ? `<div class="weekly">دخل قبض جمعية: <span class="num">${fmt(r.gamayaIncome)}</span> ${curLabel()} (${r.gamayaIncomeCount} قبض هذا الشهر)</div>` : ""}
   </div>
 
+  ${renderServerReport()}
+
   <div class="section-title"><h2>أكبر 3 بنود</h2></div>
   <div class="card" style="padding-top:6px;padding-bottom:6px">${top}</div>
 
@@ -2594,6 +2706,8 @@ function bindScreenEvents(route) {
   $$(".exit-demo-btn").forEach((b) => b.addEventListener("click", () => { exitDemoFlow(); }));
 
   if (route === "home") {
+    const dashBtn = $("#serverDashBtn");
+    if (dashBtn) dashBtn.addEventListener("click", () => { loadServerDash(); });
     const bell = $("#bellBtn");
     if (bell) bell.addEventListener("click", () => { location.hash = "#/reminders"; });
     $$("[data-export-backup]").forEach((b) => b.addEventListener("click", () => {
@@ -2722,10 +2836,27 @@ function bindScreenEvents(route) {
   }
 
   if (route === "report") {
+    const serverRepBtn = $("#serverReportBtn");
+    if (serverRepBtn) serverRepBtn.addEventListener("click", () => { loadServerReport(); });
+    // التصدير: لو متصل بالسيرفر بننزّل الملف الجاهز منه؛ وإلا الطريقة المحلية.
     const pdfBtn = $("#pdfBtn");
-    if (pdfBtn) pdfBtn.addEventListener("click", () => { if (typeof window.print === "function") window.print(); });
+    if (pdfBtn) pdfBtn.addEventListener("click", async () => {
+      if (cloudOn()) {
+        const res = await Cloud.downloadExport("pdf", serverReportMonth || undefined);
+        if (res.ok) { toast(`نزل ${res.filename} — افتحه واطبع أو احفظ PDF`); return; }
+        toast("تصدير السيرفر فشل: " + (res.error || "خطأ") + " — بنصدّر من الجهاز");
+      }
+      if (typeof window.print === "function") window.print();
+    });
     const exportBtn = $("#exportBtn");
-    if (exportBtn) exportBtn.addEventListener("click", exportReport);
+    if (exportBtn) exportBtn.addEventListener("click", async () => {
+      if (cloudOn()) {
+        const res = await Cloud.downloadExport("xlsx", serverReportMonth || undefined);
+        if (res.ok) { toast(`نزل ${res.filename} — ٤ أوراق جاهزة من السيرفر`); return; }
+        toast("تصدير السيرفر فشل: " + (res.error || "خطأ") + " — بنصدّر من الجهاز");
+      }
+      exportReport();
+    });
     const shareBtn = $("#shareWeeklyBtn");
     if (shareBtn) shareBtn.addEventListener("click", () => {
       openWaShare(weeklySummaryText(new Date()), "weekly-summary", null, "ملخص أسبوعي");
@@ -3872,6 +4003,7 @@ notifyOverdueOnOpen(new Date());
 /* ---------- المزامنة مع السيرفر (اختيارية — لو cloud.js محمّل) ---------- */
 if (typeof Cloud !== "undefined") {
   Cloud.start();
+  if (cloudOn()) loadServerDash();
   // لما السحب بيجيب صفوف جديدة، الشاشة اللي مفتوحة بتترسم تاني بالبيانات الجديدة.
   window.addEventListener("cloud:applied", () => showScreen(currentRoute()));
 }

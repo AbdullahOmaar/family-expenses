@@ -220,6 +220,58 @@
       return sent;
     },
 
+    /** تنزيل ملف من السيرفر (Excel/PDF) — بيرجع {blob, filename, type}. */
+    async requestBlob(path, fallbackName) {
+      const headers = {};
+      if (this.token) headers.Authorization = "Bearer " + this.token;
+      let res;
+      try {
+        res = await root.fetch(this.baseUrl + path, { method: "GET", headers });
+      } catch (e) {
+        throw new ApiError(0, "offline", "مفيش اتصال بالسيرفر");
+      }
+      if (!res.ok) {
+        let data = null;
+        try {
+          data = JSON.parse(await res.text());
+        } catch (e) {
+          data = null;
+        }
+        const err = (data && data.error) || {};
+        if (res.status === 401) {
+          this.token = null;
+          emit("authLost", err.code || "unauthorized");
+        }
+        throw new ApiError(res.status, err.code || "http_" + res.status, err.message, data);
+      }
+      const h = res.headers;
+      const disp = (h && h.get && h.get("content-disposition")) || "";
+      const m = /filename="?([^";]+)"?/.exec(disp);
+      return {
+        blob: await res.blob(),
+        filename: m ? decodeURIComponent(m[1]) : fallbackName || "export",
+        type: (h && h.get && h.get("content-type")) || "",
+      };
+    },
+
+    // ---------- التقارير والداشبورد ----------
+    async dashboard() {
+      return this.request("GET", "/families/" + this.familyId + "/dashboard");
+    },
+    async reportMonthly(month) {
+      const q = month ? "?month=" + encodeURIComponent(month) : "";
+      return this.request("GET", "/families/" + this.familyId + "/reports/monthly" + q);
+    },
+    async exportXlsx(month) {
+      const q = month ? "?month=" + encodeURIComponent(month) : "";
+      return this.requestBlob("/families/" + this.familyId + "/reports/export.xlsx" + q, "report-" + (month || "current") + ".xlsx");
+    },
+    async exportPdf(month) {
+      const q = month ? "?month=" + encodeURIComponent(month) : "";
+      // السيرفر بيرجّع صفحة طباعة HTML (حفظ PDF من نافذة الطباعة).
+      return this.requestBlob("/families/" + this.familyId + "/reports/export.pdf" + q, "report-" + (month || "current") + ".html");
+    },
+
     async pull(since) {
       return this.request("POST", "/families/" + this.familyId + "/sync/pull", since ? { since } : {});
     },

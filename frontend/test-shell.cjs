@@ -88,6 +88,8 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("كارت المزامنة موجود", !!d.getElementById("cloudCard"), true);
     check("حالة المزامنة قبل الاتصال", (d.getElementById("cloudStatus") || {}).textContent || "", "مش متصل بسيرفر — كل الشغل محلي في الجهاز، والبيانات بتتحفظ عادي.");
     check("زرار الاتصال موجود", !!d.getElementById("cloudConnectBtn"), true);
+    check("بلا اتصال: مفيش كارت تقرير من السيرفر", !!d.getElementById("serverReportBtn"), false);
+    check("بلا اتصال: مفيش ملخص سيرفر في الرئيسية", d.getElementById("screen-home").textContent.includes("ملخص السيرفر"), false);
     check("مفيش أخطاء أثناء التنقل", errors, []);
 
     console.log(`TEST SHELL: ${pass} passed, ${fails.length} failed`);
