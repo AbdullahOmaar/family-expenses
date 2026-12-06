@@ -174,6 +174,7 @@
 import os
 import argparse
 import calendar
+import hashlib
 import json
 import random
 import secrets
@@ -947,6 +948,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.auth_logout()
             elif method == "GET" and path == "/auth/me":
                 self.auth_me()
+            # ---------- النسخ الاحتياطي (نطاق P2-5 الخطوة 7) ----------
+            elif method == "POST" and path == "/backup/export":
+                self.backup_export()
+            elif method == "POST" and path == "/backup/restore":
+                self.backup_restore()
             # ---------- خطوة 7: العائلة والإعدادات ----------
             elif len(parts) == 2 and parts[0] == "families":
                 if method == "GET":
@@ -4745,6 +4751,138 @@ class Handler(BaseHTTPRequestHandler):
             conn.commit()
             f2 = conn.execute("SELECT * FROM freed_money WHERE id = ?", (freed_id,)).fetchone()
             self.send_json(200, {"freed": self.freed_out(conn, f2)})
+        finally:
+            conn.close()
+
+    # ---------- النسخ الاحتياطي (P2-5 الخطوة 7) ----------
+    # النهايتان الوحيدتان المتبقيتان من العقد: POST /backup/export و POST /backup/restore.
+    # التصدير لقطة كاملة لجداول SYNC_TABLES الـ24 لعائلة الجلسة (نفس تعريف
+    # المزامنة — أعمدة JSON مفكوكة)، مع بصمة sha256 وحجم في جدول backups.
+    # الاسترجاع يستبدل بيانات العائلة داخل معاملة واحدة: حذف الأبناء أولاً
+    # (عكس ترتيب الجداول) ثم الإدراج، بلا مساس بجدول families نفسه.
+    def _backup_rows(self, conn, family_id, table):
+        spec = SYNC_TABLES[table]
+        if "family_via" in spec:
+            parent_table, parent_col = spec["family_via"]
+            return conn.execute(
+                f"SELECT * FROM {table} WHERE {parent_col} IN"
+                f" (SELECT id FROM {parent_table} WHERE family_id = ?)", (family_id,)
+            ).fetchall()
+        if "family_id" in spec["cols"]:
+            return conn.execute(f"SELECT * FROM {table} WHERE family_id = ?", (family_id,)).fetchall()
+        return []
+
+    def backup_export(self):
+        _token, sess = self.session()
+        conn = self.connect()
+        try:
+            self.require_family(sess["family_id"], sess)
+            self.require_father(conn, sess)
+            family_id = sess["family_id"]
+            tables = {}
+            for table in SYNC_TABLES:
+                rows = self._backup_rows(conn, family_id, table)
+                if rows:
+                    tables[table] = [self._sync_row_out(table, r) for r in rows]
+            payload = {
+                "app": "مصاريف العيلة والفواتير", "version": 1,
+                "familyId": family_id, "exportedAt": ref_ts(), "tables": tables,
+            }
+            blob = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+            size = len(blob.encode("utf-8"))
+            checksum = hashlib.sha256(blob.encode("utf-8")).hexdigest()
+            bid = new_id("bak-")
+            conn.execute(
+                "INSERT INTO backups (id, family_id, created_at, size, storage, checksum)"
+                " VALUES (?, ?, ?, ?, 'inline', ?)",
+                (bid, family_id, ref_ts(), size, checksum),
+            )
+            conn.commit()
+            self.send_json(200, {
+                "backup": {"id": bid, "createdAt": ref_ts(), "size": size,
+                           "storage": "inline", "checksum": checksum,
+                           "rowCount": sum(len(v) for v in tables.values())},
+                "data": payload,
+            })
+        finally:
+            conn.close()
+
+    def backup_restore(self):
+        _token, sess = self.session()
+        conn = self.connect()
+        try:
+            self.require_family(sess["family_id"], sess)
+            self.require_father(conn, sess)
+            family_id = sess["family_id"]
+            body = self.read_body()
+            data = body.get("data")
+            if not isinstance(data, dict):
+                raise err(400, "invalid_field", "data مطلوب (لقطة تصدير كاملة)")
+            if data.get("app") != "مصاريف العيلة والفواتير":
+                raise err(400, "invalid_field", "لقطة غير معروفة (app لا يطابق)")
+            if data.get("version") != 1:
+                raise err(400, "invalid_field", "إصدار اللقطة غير مدعوم")
+            tables = data.get("tables")
+            if not isinstance(tables, dict):
+                raise err(400, "invalid_field", "tables مطلوبة")
+            unknown_tables = sorted(set(tables) - set(SYNC_TABLES))
+            if unknown_tables:
+                raise err(400, "invalid_field", "جداول غير معروفة: " + ", ".join(unknown_tables))
+            expected = body.get("checksum")
+            if expected:
+                blob = json.dumps(data, ensure_ascii=False, sort_keys=True)
+                if hashlib.sha256(blob.encode("utf-8")).hexdigest() != expected:
+                    raise err(409, "checksum_mismatch", "بصمة اللقطة لا تطابق البيانات")
+            # تحقق مسبق من كل الصفوف قبل أي كتابة — لا حذف قبل التأكد
+            prepared = {}
+            for table, rows in tables.items():
+                if not isinstance(rows, list):
+                    raise err(400, "invalid_field", f"tables[{table}] يجب أن يكون قائمة")
+                spec = SYNC_TABLES[table]
+                clean = []
+                for row in rows:
+                    if not isinstance(row, dict):
+                        raise err(400, "invalid_field", f"صف غير صالح في {table}")
+                    unknown = sorted(set(row) - spec["cols"])
+                    if unknown:
+                        raise err(400, "invalid_field",
+                                  f"أعمدة غير معروفة في {table}: {', '.join(unknown)}")
+                    clean.append(self._sync_encode_row(table, row))
+                prepared[table] = clean
+            # ترتيب الإدراج في SYNC_TABLES ليس ترتيب التبعيات (expenses قبل
+            # wallets مثلًا)، فنؤجل فحص المفاتيح الخارجية لآخر المعاملة.
+            conn.execute("PRAGMA defer_foreign_keys = ON")
+            counts = {}
+            for table in reversed(list(SYNC_TABLES)):
+                spec = SYNC_TABLES[table]
+                if "family_via" in spec:
+                    parent_table, parent_col = spec["family_via"]
+                    conn.execute(
+                        f"DELETE FROM {table} WHERE {parent_col} IN"
+                        f" (SELECT id FROM {parent_table} WHERE family_id = ?)", (family_id,))
+                elif "family_id" in spec["cols"]:
+                    conn.execute(f"DELETE FROM {table} WHERE family_id = ?", (family_id,))
+            for table in SYNC_TABLES:
+                spec = SYNC_TABLES[table]
+                rows = prepared.get(table, [])
+                for row in rows:
+                    if "family_id" in spec["cols"] and table != "families":
+                        row["family_id"] = family_id
+                    cols = [c for c in row if c in spec["cols"]]
+                    conn.execute(
+                        f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                        tuple(row[c] for c in cols),
+                    )
+                counts[table] = len(rows)
+            bid = new_id("bak-")
+            conn.execute(
+                "INSERT INTO backups (id, family_id, created_at, size, storage, checksum)"
+                " VALUES (?, ?, ?, ?, 'restore', ?)",
+                (bid, family_id, ref_ts(), 0, data.get("exportedAt") or ""),
+            )
+            conn.commit()
+            self.send_json(200, {"restored": counts, "backupId": bid,
+                                 "totalRows": sum(counts.values())})
         finally:
             conn.close()
 
