@@ -7,7 +7,7 @@
 - الكود مصدره مكتبة Muse عند معز — نسخة المكتبة بتاريخ ٢٥–٢٧ نوفمبر ٢٠٢٦ (فكرة 07).
   النسخة الأحدث (اللي اتدمج فيها تصدير الإكسل ٢–٣ ديسمبر) لسه في الريبو عند معز، وتتنقل هنا لما توصل.
 - الريبو ده بيئة تطوير محلية فقط: السيرفر بيربط 127.0.0.1 وبلا TLS وبلا نشر.
-- كل الفحوص خضراء: 1515 فحصًا (70 للمخطط + 1381 عبر HTTP للخطوات 2–7 وP3-6 + 39 للنسخ الاحتياطي + 25 للمصادقة).
+- كل الفحوص خضراء: 1557 فحصًا (70 للمخطط + 1381 عبر HTTP + 39 للنسخ الاحتياطي + 25 للمصادقة + 42 لطبقة الربط في الفرونت).
 
 ## الهيكل
 
@@ -26,7 +26,36 @@ backend/
   run-tests.sh           تشغيل كل الفحوص
 frontend/
   app.js  store.js  styles.css  data.js
+  api.js                 عميل الـAPI + طابور الأوفلاين
+  sync.js                خرائط الحقول Store ↔ جداول السيرفر
+  test-sync.cjs          اختبارات طبقة الربط (node، بلا شبكة)
 ```
+
+## الربط بالباك إند (offline-first)
+
+`frontend/api.js` عميل الـAPI (fetch فقط، بلا مكتبات):
+
+- التوكن في `localStorage` (`idea07.token`)؛ `401 session_expired` بيمسحه وبيبلّغ `Api.on("authLost")`.
+- كل كتابة بتروح طابور أوفلاين (`idea07.outbox`) لو مفيش اتصال، وبتتفرّغ بالترتيب أول ما يرجع.
+- `Api.login/logout/me/pushChanges/drain/pull`.
+
+`frontend/sync.js` بيربط حالة `Store` بجداول السيرفر بخرائط حقول صريحة:
+
+| جدول السيرفر | مفتاح الحالة | ملاحظة |
+| --- | --- | --- |
+| `family_settings` | الحالة نفسها | salary/reserved/weeklyBase/kidsEnvelope.weekly |
+| `users` | `members` | permission ↔ permissions |
+| `obligations` | `obligations` | kind↔type، name↔title، monthly↔amount، due/paid ↔ active/paid |
+| `expenses` | `expenses` | owner↔user_id، walletId↔wallet_id |
+| `wallets` | `wallets` | |
+| `allowance_requests` | `requests` | |
+
+`Sync.connect(Api, Store, memberId, pin)` = دخول + تفريغ الطابور + سحب + تطبيق على الحالة.
+`Sync.flush(Api, Store, tables)` بعد أي كتابة محلية.
+
+**التغطية:** الست جداول فوق فقط. الباقي (budgets, goals, receivables, gameya, seasonal, zakat, debt, freed, notifications)
+لسه محلي — يتضاف بنفس النمط. و**الأبليكيشن شل (`index.html`) مش موجود في نسخة المكتبة دي**،
+فالملفان بيتحمّلوا من الشل الحالي بـ`<script src="api.js">` + `<script src="sync.js">` قبل `store.js`.
 
 ## التشغيل
 
@@ -40,7 +69,8 @@ python3 server.py --db dev/dev.db --port 8124
 ## الفحوص
 
 ```bash
-./backend/run-tests.sh
+./backend/run-tests.sh     # Python: مخطط + كل اختبارات HTTP
+./frontend/run-tests.sh    # node: طبقة الربط
 ```
 
 كل اختبار بيبني قاعدة مؤقتة من `schema.sql` + `seed.sql`، بيشغّل السيرفر على منفذ حر، وبيفحص الردود والقاعدة.
