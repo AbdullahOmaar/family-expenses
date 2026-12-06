@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
       # jsdom لاختبار الشل (test-shell.cjs) — بلا node_modules في الريبو
       - name: تثبيت الاعتماديات
