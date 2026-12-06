@@ -1,0 +1,18 @@
+# قاعدة التطوير المحلية والملفات المولدة — لا تُحفظ
+dev/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# أسرار وبيئات — ممنوع رفعها
+.env
+.env.*
+*.pem
+*.key
+
+# أدوات
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store

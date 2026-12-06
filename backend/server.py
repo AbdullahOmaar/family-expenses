@@ -171,6 +171,7 @@
 #   - GET /zakat يسجّل firstNisabDate مرة واحدة عند بلوغ الصافي النصاب أول مرة
 #     (قرار P2-26 (3)) — كما يفعل zakatCalc في store.js تماماً.
 # ============================================================
+import os
 import argparse
 import calendar
 import json
@@ -590,6 +591,33 @@ def decode_permission(value):
 def now_utc():
     return datetime.now(timezone.utc)
 
+def ref_today():
+    """«اليوم» المرجعي الافتراضي — يمكن تثبيته للاختبار الحتمي عبر متغيّر
+    البيئة IDEA07_TODAY=YYYY-MM-DD (بديل عام عن ?asOf في المسارات التي لا
+    تقبل معاملاً). في التشغيل العادي بلا المتغيّر: تاريخ اليوم الحقيقي."""
+    raw = os.environ.get("IDEA07_TODAY")
+    if raw:
+        try:
+            return datetime.strptime(raw, "%Y-%m-%d").date()
+        except ValueError:
+            pass
+    return date.today()
+
+
+def ref_ts():
+    """طابع زمني للسجلات يحترم IDEA07_TODAY (تثبيت التاريخ فقط، الوقت حقيقي)
+    حتى تبقى الاختبارات الحتمية متسقة مع ?asOf — بلا أثر في التشغيل العادي."""
+    now = now_utc()
+    raw = os.environ.get("IDEA07_TODAY")
+    if raw:
+        try:
+            d = datetime.strptime(raw, "%Y-%m-%d").date()
+            now = now.replace(year=d.year, month=d.month, day=d.day)
+        except ValueError:
+            pass
+    return ts(now)
+
+
 
 def ts(dt):
     return dt.strftime("%Y-%m-%d %H:%M:%S")
@@ -743,7 +771,7 @@ class Handler(BaseHTTPRequestHandler):
         q = parse_qs(urlparse(self.path).query)
         raw = (q.get("asOf") or [None])[0]
         if not raw:
-            return date.today()
+            return ref_today()
         try:
             return datetime.strptime(raw, "%Y-%m-%d").date()
         except ValueError:
@@ -1266,7 +1294,7 @@ class Handler(BaseHTTPRequestHandler):
                 conn.commit()
             token = secrets.token_hex(32)
             with SESSIONS_LOCK:
-                SESSIONS[token] = {"user_id": member["id"], "family_id": "fam-1", "created_at": ts(now_utc())}
+                SESSIONS[token] = {"user_id": member["id"], "family_id": "fam-1", "created_at": ref_ts()}
             self.send_json(200, {"token": token, "user": self.user_out(member)})
         finally:
             conn.close()
@@ -1438,7 +1466,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise err(409, "conflict", "عضو بهذا المعرف موجود بالفعل")
             conn.execute(
                 "INSERT INTO users (id, family_id, name, role, permissions, income, allowance_weekly, note, pin_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)",
-                (member_id, family_id, name, role, json.dumps(permission), income, allowance, note, ts(now_utc())),
+                (member_id, family_id, name, role, json.dumps(permission), income, allowance, note, ref_ts()),
             )
             conn.commit()
             row = conn.execute("SELECT * FROM users WHERE id = ?", (member_id,)).fetchone()
@@ -1567,7 +1595,7 @@ class Handler(BaseHTTPRequestHandler):
         if existing:
             return None
         fid = "freed-" + str(int(time.time() * 1000)) + "-" + str(random.randint(0, 99999))
-        today = date.today().isoformat()
+        today = ref_today().isoformat()
         conn.execute(
             "INSERT INTO freed_money (id, family_id, obligation_id, obligation_name, amount, status, goal_id, debt_id, once, freed_at, note)"
             " VALUES (?, ?, ?, ?, ?, 'unallocated', NULL, NULL, 0, ?, ?)",
@@ -1588,7 +1616,7 @@ class Handler(BaseHTTPRequestHandler):
                 "SELECT * FROM obligations WHERE family_id = ? ORDER BY due_date, title",
                 (family_id,),
             ).fetchall()
-            today = date.today().isoformat()
+            today = ref_today().isoformat()
             out = []
             for r in rows:
                 if perm == "envelope":
@@ -1617,7 +1645,7 @@ class Handler(BaseHTTPRequestHandler):
             self.family_or_404(conn, family_id)
             self.require_family(family_id, sess)
             row = self.visible_obligation(conn, family_id, ob_id, sess)
-            self.send_json(200, {"obligation": self.obligation_out(row, date.today().isoformat())})
+            self.send_json(200, {"obligation": self.obligation_out(row, ref_today().isoformat())})
         finally:
             conn.close()
 
@@ -1670,7 +1698,7 @@ class Handler(BaseHTTPRequestHandler):
             if auto_renew is None:
                 auto_renew = kind in RENEWABLE_KINDS
             ob_id = "ob-" + str(int(time.time() * 1000)) + "-" + str(random.randint(0, 99999))
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            now = ref_ts()
             conn.execute(
                 "INSERT INTO obligations (id, family_id, user_id, type, title, entity, amount, due_date, due_day,"
                 " frequency, start_date, end_date, paid_count, total_count, progress, status, auto_renew,"
@@ -1686,7 +1714,7 @@ class Handler(BaseHTTPRequestHandler):
             )
             conn.commit()
             row = self.obligation_row(conn, family_id, ob_id)
-            self.send_json(201, {"obligation": self.obligation_out(row, date.today().isoformat())})
+            self.send_json(201, {"obligation": self.obligation_out(row, ref_today().isoformat())})
         finally:
             conn.close()
 
@@ -1763,7 +1791,7 @@ class Handler(BaseHTTPRequestHandler):
             conn.execute(f"UPDATE obligations SET {', '.join(sets)} WHERE id = ?", vals)
             conn.commit()
             row = self.obligation_row(conn, family_id, ob_id)
-            self.send_json(200, {"obligation": self.obligation_out(row, date.today().isoformat())})
+            self.send_json(200, {"obligation": self.obligation_out(row, ref_today().isoformat())})
         finally:
             conn.close()
 
@@ -1832,7 +1860,7 @@ class Handler(BaseHTTPRequestHandler):
                 conn.execute("UPDATE obligations SET status = 'paid' WHERE id = ?", (ob_id,))
             conn.commit()
             row = self.obligation_row(conn, family_id, ob_id)
-            self.send_json(200, {"obligation": self.obligation_out(row, date.today().isoformat()), "freed": freed})
+            self.send_json(200, {"obligation": self.obligation_out(row, ref_today().isoformat()), "freed": freed})
         finally:
             conn.close()
 
@@ -1859,7 +1887,7 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     raise err(400, "invalid_field", "asOf بصيغة YYYY-MM-DD")
             else:
-                cur_date = date.today()
+                cur_date = ref_today()
             cur = f"{cur_date.year:04d}-{cur_date.month:02d}"
             due = row["due_date"]
             cyc = row["cycle_month"] or (due[:7] if due else cur)
@@ -1915,7 +1943,7 @@ class Handler(BaseHTTPRequestHandler):
                 conn.commit()
             row = self.obligation_row(conn, family_id, ob_id)
             self.send_json(200, {
-                "obligation": self.obligation_out(row, date.today().isoformat()),
+                "obligation": self.obligation_out(row, ref_today().isoformat()),
                 "renewed": len(renewed), "renewals": renewed,
             })
         finally:
@@ -1942,7 +1970,7 @@ class Handler(BaseHTTPRequestHandler):
             row = self.obligation_row(conn, family_id, ob_id)
             if row["type"] not in RENEWABLE_KINDS or row["status"] in ("paid", "skipped"):
                 raise err(400, "cannot_skip", "لا يمكن تخطي هذا الالتزام")
-            cur_cycle = row["cycle_month"] or (row["due_date"][:7] if row["due_date"] else date.today().strftime("%Y-%m"))
+            cur_cycle = row["cycle_month"] or (row["due_date"][:7] if row["due_date"] else ref_today().strftime("%Y-%m"))
             amt = obligation_amount(row)
             y, m = (int(x) for x in cur_cycle.split("-"))
             ny, nm = (y + 1, 1) if m == 12 else (y, m + 1)
@@ -1962,7 +1990,7 @@ class Handler(BaseHTTPRequestHandler):
             conn.commit()
             row = self.obligation_row(conn, family_id, ob_id)
             self.send_json(200, {
-                "obligation": self.obligation_out(row, date.today().isoformat()),
+                "obligation": self.obligation_out(row, ref_today().isoformat()),
                 "renewal": {"month": cur_cycle, "amount": amt, "status": "skipped"},
             })
         finally:
@@ -2048,7 +2076,7 @@ class Handler(BaseHTTPRequestHandler):
             category = body.get("category")
             if category not in CATEGORIES:
                 raise err(400, "invalid_field", "التصنيف غير صالح")
-            exp_date = body.get("date") or date.today().isoformat()
+            exp_date = body.get("date") or ref_today().isoformat()
             try:
                 datetime.strptime(exp_date, "%Y-%m-%d")
             except ValueError:
@@ -2068,7 +2096,7 @@ class Handler(BaseHTTPRequestHandler):
             if source not in ("manual", "voice", "receipt", "sms"):
                 raise err(400, "invalid_field", "مصدر المصروف غير صالح")
             exp_id = "exp-" + str(int(time.time() * 1000)) + "-" + str(random.randint(0, 99999))
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            now = ref_ts()
             # المصروف يخصم من رصيد المحفظة (P2-22 قرار 2) — والرصيد قد يصبح سالباً
             # (تحذير فقط — بلا منع).
             new_balance = wallet["balance"] - amount
@@ -2169,7 +2197,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(balance, int) or isinstance(balance, bool):
                 raise err(400, "invalid_field", "balance عدد صحيح")
             wid = "wallet-" + str(int(time.time() * 1000)) + "-" + str(random.randint(0, 99999))
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            now = ref_ts()
             conn.execute(
                 "INSERT INTO wallets (id, family_id, name, balance, created_at) VALUES (?, ?, ?, ?, ?)",
                 (wid, family_id, name, balance, now),
@@ -2263,7 +2291,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise err(400, "invalid_field", "التحويل بين محفظتين مختلفتين")
             if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
                 raise err(400, "invalid_field", "المبلغ عدد صحيح موجب")
-            tr_date = body.get("date") or date.today().isoformat()
+            tr_date = body.get("date") or ref_today().isoformat()
             try:
                 datetime.strptime(tr_date, "%Y-%m-%d")
             except ValueError:
@@ -2826,7 +2854,7 @@ class Handler(BaseHTTPRequestHandler):
             limit = body.get("limit")
             if not isinstance(limit, int) or isinstance(limit, bool) or limit < 0:
                 raise err(400, "invalid_field", "الحد عدد صحيح ≥ 0 (و0 = بلا حد)")
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            now = ref_ts()
             # بلا قيد فريد على (family_id, category) في المخطط — فحص ثم إدراج/تحديث.
             existing = conn.execute(
                 "SELECT id FROM budgets WHERE family_id = ? AND category = ?",
@@ -2899,7 +2927,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(saved, int) or isinstance(saved, bool) or saved < 0:
                 raise err(400, "invalid_field", "المدخر عدد صحيح ≥ 0")
             gid = new_id("goal-")
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            now = ref_ts()
             conn.execute(
                 "INSERT INTO goals (id, family_id, user_id, name, target, current, target_date, status, note, created_at)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
@@ -3050,7 +3078,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(grams, (int, float)) or isinstance(grams, bool) or grams <= 0:
                 raise err(400, "invalid_field", "الجرامات عدد موجب")
             gid = new_id("gold-")
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            now = ref_ts()
             prices = self.gold_prices_map(conn, family_id)
             conn.execute(
                 "INSERT INTO gold_holdings (id, family_id, name, karat, grams, price_per_gram, excluded_from_zakat, created_at)"
@@ -3081,7 +3109,7 @@ class Handler(BaseHTTPRequestHandler):
             grams = body.get("grams")
             if not isinstance(grams, (int, float)) or isinstance(grams, bool) or grams <= 0:
                 raise err(400, "invalid_field", "الجرامات عدد موجب")
-            tx_date = body.get("date") or date.today().isoformat()
+            tx_date = body.get("date") or ref_today().isoformat()
             try:
                 datetime.strptime(tx_date, "%Y-%m-%d")
             except ValueError:
@@ -3092,7 +3120,7 @@ class Handler(BaseHTTPRequestHandler):
                 price = None  # يُضبط من سعر العيار الحالي أدناه
             elif not isinstance(price, int) or isinstance(price, bool) or price < 0:
                 raise err(400, "invalid_field", "السعر عدد صحيح ≥ 0")
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            now = ref_ts()
             if tx_type == "buy":
                 name = (body.get("name") or "").strip()
                 if not name:
@@ -3177,7 +3205,7 @@ class Handler(BaseHTTPRequestHandler):
             price = body.get("price")
             if not isinstance(price, int) or isinstance(price, bool) or price < 0:
                 raise err(400, "invalid_field", "السعر عدد صحيح ≥ 0")
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            now = ref_ts()
             conn.execute(
                 "INSERT INTO gold_prices (family_id, karat, price_per_gram, updated_at)"
                 " VALUES (?, ?, ?, ?) ON CONFLICT(family_id, karat) DO UPDATE SET price_per_gram = excluded.price_per_gram, updated_at = excluded.updated_at",
@@ -3257,7 +3285,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 raise err(400, "invalid_field", "due بصيغة YYYY-MM-DD")
             rid = new_id("rec-")
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            now = ref_ts()
             conn.execute(
                 "INSERT INTO receivables (id, family_id, debtor_name, amount, due_date, status, received_at, created_at)"
                 " VALUES (?, ?, ?, ?, ?, 'open', NULL, ?)",
@@ -3287,7 +3315,7 @@ class Handler(BaseHTTPRequestHandler):
             amount = body.get("amount")
             if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
                 raise err(400, "invalid_field", "المبلغ عدد صحيح موجب")
-            rec_date = body.get("date") or date.today().isoformat()
+            rec_date = body.get("date") or ref_today().isoformat()
             try:
                 datetime.strptime(rec_date, "%Y-%m-%d")
             except ValueError:
@@ -3299,7 +3327,7 @@ class Handler(BaseHTTPRequestHandler):
             ).fetchone()["s"]
             remaining = max(0, (row["amount"] or 0) - (got or 0))
             taken = min(amount, remaining)
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            now = ref_ts()
             conn.execute(
                 "INSERT INTO receivable_receipts (id, receivable_id, amount, date, created_at)"
                 " VALUES (?, ?, ?, ?, ?)",
@@ -3437,7 +3465,7 @@ class Handler(BaseHTTPRequestHandler):
             received = body.get("received")
             if not isinstance(received, int) or isinstance(received, bool) or received < 0:
                 raise err(400, "invalid_field", "المستلم عدد صحيح ≥ 0")
-            pdate = body.get("date") or date.today().isoformat()
+            pdate = body.get("date") or ref_today().isoformat()
             try:
                 datetime.strptime(pdate, "%Y-%m-%d")
             except ValueError:
@@ -3472,7 +3500,7 @@ class Handler(BaseHTTPRequestHandler):
                     "SELECT due_date FROM obligations WHERE id = ?", (rnd["obligation_id"],)
                 ).fetchone()
                 rid = new_id("rec-")
-                now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+                now = ref_ts()
                 conn.execute(
                     "INSERT INTO receivables (id, family_id, debtor_name, amount, due_date, status, received_at, created_at)"
                     " VALUES (?, ?, ?, ?, ?, 'open', NULL, ?)",
@@ -3527,7 +3555,7 @@ class Handler(BaseHTTPRequestHandler):
                 "UPDATE gameya_members SET turn_order = ? WHERE id = ?", (a["turn_order"], b["id"])
             )
             log_id = new_id("gamaya-log-")
-            log_date = date.today().isoformat()
+            log_date = ref_today().isoformat()
             conn.execute(
                 "INSERT INTO gameya_turn_log (id, round_id, member_a_id, member_b_id, date)"
                 " VALUES (?, ?, ?, ?, ?)",
@@ -3625,7 +3653,7 @@ class Handler(BaseHTTPRequestHandler):
             override = body.get("monthlyOverride")
             if override is not None and (not isinstance(override, int) or isinstance(override, bool) or override <= 0):
                 raise err(400, "invalid_field", "التجاوز الشهري عدد صحيح موجب أو null")
-            created_month = body.get("createdMonth") or f"{date.today().year}-{date.today().month:02d}"
+            created_month = body.get("createdMonth") or f"{ref_today().year}-{ref_today().month:02d}"
             try:
                 [int(x) for x in created_month.split("-")]
             except ValueError:
@@ -3717,7 +3745,7 @@ class Handler(BaseHTTPRequestHandler):
             amount = body.get("amount")
             if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
                 raise err(400, "invalid_field", "المبلغ عدد صحيح موجب")
-            exp_date = body.get("date") or date.today().isoformat()
+            exp_date = body.get("date") or ref_today().isoformat()
             try:
                 datetime.strptime(exp_date, "%Y-%m-%d")
             except ValueError:
@@ -3731,7 +3759,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise err(404, "not_found", "المحفظة غير موجودة")
             category = SEASONAL_CATEGORIES.get(row["template"], "بيت")
             exp_id = new_id("exp-")
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            now = ref_ts()
             # الإكمال يسجّل المصروف مرة واحدة (بلا ازدواج) ويوقف الحجز (P2-15 قرار 3).
             new_balance = wallet["balance"] - amount
             conn.execute(
@@ -3830,7 +3858,7 @@ class Handler(BaseHTTPRequestHandler):
                 "SELECT * FROM users WHERE family_id = ? AND id = ?", (family_id, sess["user_id"])
             ).fetchone()
             rid = new_id("req-")
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            now = ref_ts()
             conn.execute(
                 "INSERT INTO allowance_requests (id, family_id, kid_user_id, member_name, amount, reason, status, reject_reason, decided_by, decided_at, created_at)"
                 " VALUES (?, ?, ?, ?, ?, ?, 'pending', '', NULL, NULL, ?)",
@@ -3863,7 +3891,7 @@ class Handler(BaseHTTPRequestHandler):
             reason = (body.get("reason") or "").strip()
             if decision == "rejected" and not reason:
                 raise err(400, "missing_field", "سبب الرفض مطلوب")
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            now = ref_ts()
             conn.execute(
                 "UPDATE allowance_requests SET status = ?, reject_reason = ?, decided_by = ?, decided_at = ? WHERE id = ?",
                 ("approved" if decision == "approved" else "rejected",
@@ -3890,7 +3918,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise err(403, "forbidden", "الإلغاء لصاحب الطلب فقط")
             if row["status"] != "pending":
                 raise err(409, "not_pending", "الطلب ليس معلقاً")
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            now = ref_ts()
             conn.execute(
                 "UPDATE allowance_requests SET status = 'cancelled', decided_at = ? WHERE id = ?",
                 (now, req_id),
@@ -4004,7 +4032,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise err(400, "missing_field", "النص أو obligationId مطلوب")
             link = self.wa_link(settings, text)
             nid = new_id("notif-")
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            now = ref_ts()
             # الواتساب رابط مشاركة فقط في v1 — بلا إرسال تلقائي؛ ويُسجَّل الضغط
             # لا الإرسال المؤكد (P2-19 قرار 4 — confirmed = 0).
             conn.execute(
@@ -4131,7 +4159,7 @@ class Handler(BaseHTTPRequestHandler):
                                   (expense_id, family_id)).fetchone()
                 if not ex:
                     raise err(404, "not_found", "المصروف غير موجود")
-            date_s = body.get("date") or date.today().isoformat()
+            date_s = body.get("date") or ref_today().isoformat()
             try:
                 datetime.strptime(date_s, "%Y-%m-%d")
             except ValueError:
@@ -4241,13 +4269,13 @@ class Handler(BaseHTTPRequestHandler):
             amount = body.get("amount")
             if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
                 raise err(400, "invalid_field", "المبلغ عدد صحيح موجب")
-            pdate = body.get("date") or date.today().isoformat()
+            pdate = body.get("date") or ref_today().isoformat()
             try:
                 pdate_d = datetime.strptime(pdate, "%Y-%m-%d").date()
             except ValueError:
                 raise err(400, "invalid_field", "date بصيغة YYYY-MM-DD")
             pid = new_id("zp-")
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            now = ref_ts()
             conn.execute(
                 "INSERT INTO zakat_payments (id, family_id, amount, date, year, created_at)"
                 " VALUES (?, ?, ?, ?, ?, ?)",
@@ -4443,7 +4471,7 @@ class Handler(BaseHTTPRequestHandler):
             method = body.get("method")
             if method not in ("snowball", "avalanche"):
                 raise err(400, "invalid_field", "الطريقة snowball أو avalanche")
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            now = ref_ts()
             conn.execute(
                 "INSERT INTO debt_plans (family_id, method, created_at) VALUES (?, ?, ?)"
                 " ON CONFLICT(family_id) DO UPDATE SET method = excluded.method",

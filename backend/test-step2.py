@@ -16,6 +16,7 @@ import time
 import urllib.error
 import urllib.request
 
+os.environ.setdefault("IDEA07_TODAY", "2026-11-25")  # تثبيت «اليوم» للسيرفر — اختبار حتمي
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PASS = 0

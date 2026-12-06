@@ -26,6 +26,7 @@ PASS = 0
 FAIL = 0
 PORT = 0
 ASOF = "2026-11-25"
+os.environ.setdefault("IDEA07_TODAY", ASOF)  # تثبيت «اليوم» للسيرفر — اختبار حتمي
 
 
 def check(name, actual, expected):
