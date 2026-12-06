@@ -274,11 +274,11 @@ function renderHome() {
   ${goalsSection}
 
   ${Store.backupOverdue() ? `<div class="card" style="border:2px solid var(--blue-dark)">
-    <div class="list-row">
+    <div class="list-row" style="border-bottom:none">
       <span class="icon-tile">${icon("bell")}</span>
       <div class="grow"><div class="name">لم تنسخ بياناتك منذ شهر — صدّر نسخة احتياطية</div><div class="due">فقدان الهاتف يعني فقدان كل شيء.</div></div>
-      <button class="btn" data-export-backup type="button">تصدير نسخة</button>
     </div>
+    <div class="btn-row"><button class="btn" data-export-backup type="button">تصدير نسخة</button></div>
   </div>` : ""}
 
   <div class="section-title"><h2>الذهب</h2><a class="chip" href="#/gold">الذهب</a></div>
@@ -763,7 +763,7 @@ function renderObligation(id) {
 
   <div class="section-title"><h2>إجراءات</h2></div>
   <div class="card form-card">
-    <div class="btn-row">
+    <div class="btn-row wrap">
       <button class="btn secondary" data-ob-toggle-paid="${o.id}" type="button">${o.status === "paid" ? "إلغاء الدفع" : "تعليم مدفوع"}</button>
       ${renewable && o.status === "due" ? `<button class="btn secondary" data-ob-skip="${o.id}" type="button">تخطي هذا الشهر</button>` : ""}
       ${renewable ? `<button class="btn secondary" data-ob-autorenew="${o.id}" type="button">${o.autoRenew === false ? "تفعيل التجديد التلقائي" : "إيقاف التجديد التلقائي"}</button>` : ""}
@@ -1988,7 +1988,7 @@ function renderGoals() {
           <input class="field-input" type="number" min="0" value="${g.target}" data-target-for="${g.id}">
         </label>
       </div>
-      <div class="btn-row">
+      <div class="btn-row wrap">
         <button class="btn" data-add-goal="${g.id}" type="button">إضافة للهدف</button>
         <button class="btn secondary" data-save-goal="${g.id}" type="button">حفظ الهدف</button>
         <button class="btn secondary" data-del-goal="${g.id}" type="button">حذف الهدف</button>

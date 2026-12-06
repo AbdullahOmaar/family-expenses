@@ -426,6 +426,9 @@ main {
 }
 .btn-row { display: flex; gap: 12px; margin-top: 16px; }
 .btn-row .btn { flex: 1; }
+/* صفوف فيها ٣ أزرار أو أكتر: زرّين في السطر والتالت تحت — بدل ما النص يتقص */
+.btn-row.wrap { flex-wrap: wrap; }
+.btn-row.wrap .btn { flex: 1 1 calc(50% - 6px); min-width: 0; font-size: 16px; padding: 0 12px; }
 
 .toast {
   position: fixed;

@@ -82,6 +82,14 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     }
     check("كل شاشة بترسم محتوى", empty, []);
 
+    // عيب معروف اتصلح: زرار جوه list-row بيعصر النص في عمود ضيق
+    w.location.hash = "#/home";
+    w.dispatchEvent(new w.HashChangeEvent("hashchange"));
+    check("مفيش زرار جوه صف list-row في الرئيسية", d.querySelectorAll("#screen-home .list-row button").length, 0);
+    w.location.hash = "#/goals";
+    w.dispatchEvent(new w.HashChangeEvent("hashchange"));
+    check("أزرار الهدف بتلفّ بدل ما تتزنق", d.querySelectorAll("#screen-goals .btn-row.wrap").length > 0, true);
+
     // كارت المزامنة في الإعدادات
     w.location.hash = "#/settings";
     w.dispatchEvent(new w.HashChangeEvent("hashchange"));
