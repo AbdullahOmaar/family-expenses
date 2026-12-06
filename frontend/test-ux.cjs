@@ -168,6 +168,64 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("مسح الحد بيرجّع التصنيف بلا حد", Store.budgetFor(bcat) === 0, String(Store.budgetFor(bcat)));
     check("الزرار بيختفي بعد المسح", ![...d.querySelectorAll("[data-clear-budget]")].some((b) => b.dataset.clearBudget === bcat), "لسه ظاهر");
 
+    // ---------- ٦أ) تعديل المستحقات والموسمي ----------
+    Store.reset();
+    const rc = Store.addReceivable({ debtor: "أحمد", amount: 1000, due: "2026-12-20" });
+    check("تعديل مستحق: المبلغ والمدين والتاريخ", (() => {
+      Store.updateReceivable(rc.id, { debtor: "محمود", amount: 1500, due: "2027-01-05" });
+      const r = Store.receivableById(rc.id);
+      return r.debtor === "محمود" && r.amount === 1500 && r.due === "2027-01-05";
+    })(), "مفيش تعديل");
+    let recErr = "";
+    try { Store.updateReceivable(rc.id, { amount: 0 }); } catch (e) { recErr = e.message; }
+    check("تعديل مستحق بمبلغ صفر بيرمي خطأ واضح", /أكبر من صفر/.test(recErr), recErr || "مفيش خطأ");
+    let recErr2 = "";
+    try { Store.updateReceivable(rc.id, { due: "31/12/2026" }); } catch (e) { recErr2 = e.message; }
+    check("تعديل مستحق بتاريخ غلط بيرمي خطأ واضح", /yyyy-mm-dd/.test(recErr2), recErr2 || "مفيش خطأ");
+
+    // من الشاشة نفسها: زرار تعديل بيفتح الفورم والحفظ بيثبّت القيمة
+    w.location.hash = "#/receivables";
+    showScreen("receivables");
+    await sleep(30);
+    const recEditBtn = d.querySelector(`[data-rec-edit="${rc.id}"]`);
+    check("زرار تعديل المستحق موجود على الشاشة", !!recEditBtn, "مش موجود");
+    if (recEditBtn) {
+      // jsdom بيوصل لرسم الفورم؛ الضغط الحقيقي على الزرار بيتأكد في متصفح عبر clickwalk
+      w.eval('editRecId = "' + rc.id + '"');
+      showScreen("receivables");
+      const amountField = d.getElementById("rec-edit-amount-" + rc.id);
+      check("فورم تعديل المستحق بيرسم بالقيمة الحالية", !!amountField && amountField.value === "1500", amountField ? amountField.value : "مفيش فورم");
+      check("فورم التعديل فيه زرار حفظ وإلغاء", !!d.querySelector(`[data-rec-save="${rc.id}"]`) && !!d.querySelector("[data-rec-edit-cancel]"), "ناقص");
+      w.eval("editRecId = null");
+      showScreen("receivables");
+    }
+    Store.deleteReceivable(rc.id);
+
+    const pl = Store.addSeasonalPlan({ name: "خطة قابلة للتعديل", target: 2000, due: "2027-03-01" });
+    check("تعديل خطة موسمية: الاسم والهدف والتاريخ", (() => {
+      Store.updateSeasonalPlan(pl.id, { name: "خطة معدّلة", target: 3000, due: "2027-04-01" });
+      const p = Store.seasonalPlans().find((x) => x.id === pl.id);
+      return p.name === "خطة معدّلة" && p.target === 3000 && p.due === "2027-04-01";
+    })(), "مفيش تعديل");
+    let seaErr = "";
+    try { Store.updateSeasonalPlan(pl.id, { target: 0 }); } catch (e) { seaErr = e.message; }
+    check("تعديل خطة بهدف صفر بيرمي خطأ واضح", /أكبر من صفر/.test(seaErr), seaErr || "مفيش خطأ");
+    w.location.hash = "#/seasonal";
+    showScreen("seasonal");
+    await sleep(30);
+    const seaEditBtn = d.querySelector(`[data-sea-edit="${pl.id}"]`);
+    check("زرار تعديل الخطة موجود على الشاشة", !!seaEditBtn, "مش موجود");
+    if (seaEditBtn) {
+      w.eval('editSeaId = "' + pl.id + '"');
+      showScreen("seasonal");
+      const targetField = d.getElementById("sea-edit-target-" + pl.id);
+      check("فورم تعديل الخطة بيرسم بالقيمة الحالية", !!targetField && targetField.value === "3000", targetField ? targetField.value : "مفيش فورم");
+      check("فورم تعديل الخطة فيه زرار حفظ", !!d.querySelector(`[data-sea-edit-save="${pl.id}"]`), "ناقص");
+      w.eval("editSeaId = null");
+      showScreen("seasonal");
+    }
+    Store.deleteSeasonalPlan(pl.id);
+
     // ---------- ٦) توحيد التاريخ: yyyy-mm-dd ----------
     Store.reset();
     const p1 = Store.addSeasonalPlan({ name: "خطة ISO", target: 1200, due: "2026-12-31" });
@@ -186,7 +244,9 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
 
     // ---------- ٧) سبب رفض حذف المحفظة ظاهر ----------
     const wl = Store.addWallet({ name: "محفظة عليها رصيد", balance: 250 });
+    w.location.hash = "#/wallets";
     showScreen("wallets");
+    await sleep(30);
     const wHtml = d.getElementById("screen-wallets").innerHTML;
     check("سبب رفض الحذف مكتوب على البطاقة", wHtml.includes("مش هتتحذف") && wHtml.includes("250"), "الرسالة مش ظاهرة");
     check("حذف المحفظة اللي عليها رصيد مرفوض", Store.deleteWallet(wl.id) === false, "اتحذفت");

@@ -677,6 +677,8 @@ function renderAdd() {
 /* ---------- 5) إدارة الالتزامات ---------- */
 let manageForm = { open: false, editingId: null, kind: "installment" };
 let confirmDeleteId = null;
+let editRecId = null;   // مستحق في وضع التعديل
+let editSeaId = null;   // خطة موسمية في وضع التعديل
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
 function kindFields(o) {
@@ -885,7 +887,19 @@ function renderReceivables() {
         <input class="input" id="rec-amt-${r.id}" type="number" min="1" inputmode="numeric" placeholder="المبلغ المستلم" style="max-width:140px">
         <button class="btn small secondary" data-rec-receipt="${r.id}" type="button">تسجيل استلام</button>
         <button class="btn small secondary" data-rec-writeoff="${r.id}" type="button">شطب</button>
+        <button class="btn small secondary" data-rec-edit="${r.id}" type="button">تعديل</button>
         <button class="btn small secondary" data-rec-del="${r.id}" type="button">حذف</button>
+      </div>` : ""}
+      ${isFather && editRecId === r.id ? `<div class="card soft" style="margin-top:10px">
+        <div class="form-row">
+          <label>المدين <input class="field-input" id="rec-edit-debtor-${r.id}" type="text" value="${esc(r.debtor)}"></label>
+          <label>المبلغ (${curLabel()}) <input class="field-input" id="rec-edit-amount-${r.id}" type="number" min="1" inputmode="numeric" value="${r.amount}"></label>
+          <label>الاستحقاق <input class="field-input" id="rec-edit-due-${r.id}" type="date" value="${esc(isoDue(r.due))}"></label>
+        </div>
+        <div class="btn-row wrap">
+          <button class="btn" data-rec-save="${r.id}" type="button">حفظ التعديل</button>
+          <button class="btn secondary" data-rec-edit-cancel="1" type="button">إلغاء</button>
+        </div>
       </div>` : ""}
     </div>`;
   };
@@ -937,7 +951,22 @@ function renderSeasonal() {
         <button class="btn small secondary" data-sea-save="${p.id}" type="button">تسجيل ادخار</button>
         <input class="input" id="sea-amt-${p.id}" type="number" min="1" inputmode="numeric" placeholder="المبلغ الفعلي" style="max-width:140px">
         <button class="btn small secondary" data-sea-done="${p.id}" type="button">تسجيل المصروف وإتمام الخطة</button>
+        <button class="btn small secondary" data-sea-edit="${p.id}" type="button">تعديل</button>
         <button class="btn small secondary" data-sea-del="${p.id}" type="button">حذف</button>
+      </div>` : ""}
+      ${isFather && editSeaId === p.id ? `<div class="card soft" style="margin-top:10px">
+        <div class="form-row">
+          <label>اسم الخطة <input class="field-input" id="sea-edit-name-${p.id}" type="text" value="${esc(p.name)}"></label>
+          <label>الهدف (${curLabel()}) <input class="field-input" id="sea-edit-target-${p.id}" type="number" min="1" inputmode="numeric" value="${p.target}"></label>
+        </div>
+        <div class="form-row">
+          <label>ميعاد الاستحقاق <input class="field-input" id="sea-edit-due-${p.id}" type="date" value="${esc(isoDue(p.due))}"></label>
+          <label>حجز شهري يدوي (اختياري) <input class="field-input" id="sea-edit-monthly-${p.id}" type="number" min="1" inputmode="numeric" value="${p.monthlyOverride || ""}"></label>
+        </div>
+        <div class="btn-row wrap">
+          <button class="btn" data-sea-edit-save="${p.id}" type="button">حفظ التعديل</button>
+          <button class="btn secondary" data-sea-edit-cancel="1" type="button">إلغاء</button>
+        </div>
       </div>` : ""}
     </div>`;
   };
@@ -2687,6 +2716,9 @@ function navTabForRoute(route, obligation) {
 }
 
 function showScreen(route) {
+  // وضع التعديل في المستحقات/الموسمي بيتقفل لما تسيب الشاشة
+  if (route !== "receivables") editRecId = null;
+  if (route !== "seasonal") editSeaId = null;
   // الدخول التجريبي: مسار واحد — يدخل وضع التجريبي ويروح للوحة (بلا PIN وبلا تأهيل).
   if (route === "demo") { enterDemoFlow(); return; }
   // لو التطبيق مقفل بـ PIN، كل التنقل يروح لشاشة القفل (P2-18).
@@ -3568,6 +3600,34 @@ function bindScreenEvents(route) {
         b.textContent = "تأكيد الإتمام؟ (يسجَّل المصروف ويتوقف الحجز)";
       }
     }));
+    $$("[data-sea-edit]").forEach((b) => b.addEventListener("click", () => {
+      editSeaId = b.dataset.seaEdit;
+      showScreen("seasonal");
+    }));
+    $$("[data-sea-edit-cancel]").forEach((b) => b.addEventListener("click", () => {
+      editSeaId = null;
+      showScreen("seasonal");
+    }));
+    $$("[data-sea-edit-save]").forEach((b) => b.addEventListener("click", () => {
+      const id = b.dataset.seaEditSave;
+      const nameEl = $("#sea-edit-name-" + id);
+      const targetEl = $("#sea-edit-target-" + id);
+      const dueEl = $("#sea-edit-due-" + id);
+      const monthlyEl = $("#sea-edit-monthly-" + id);
+      try {
+        Store.updateSeasonalPlan(id, {
+          name: nameEl ? nameEl.value : "",
+          target: targetEl ? parseInt(targetEl.value, 10) || 0 : 0,
+          due: dueEl ? dueEl.value : "",
+          monthlyOverride: monthlyEl ? parseInt(monthlyEl.value, 10) || 0 : 0
+        });
+        editSeaId = null;
+        toast("اتحفظ تعديل الخطة");
+      } catch (e) {
+        toast(e && e.message ? e.message : "مقدرتش أحفظ التعديل");
+      }
+      showScreen("seasonal");
+    }));
     $$("[data-sea-del]").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.armed) {
         const p = Store.seasonalById(b.dataset.seaDel);
@@ -3876,6 +3936,32 @@ function bindScreenEvents(route) {
         b.dataset.armed = "1";
         b.textContent = "تأكيد الشطب؟ (المبلغ مش هيرجع للمتاح)";
       }
+    }));
+    $$("[data-rec-edit]").forEach((b) => b.addEventListener("click", () => {
+      editRecId = b.dataset.recEdit;
+      showScreen("receivables");
+    }));
+    $$("[data-rec-edit-cancel]").forEach((b) => b.addEventListener("click", () => {
+      editRecId = null;
+      showScreen("receivables");
+    }));
+    $$("[data-rec-save]").forEach((b) => b.addEventListener("click", () => {
+      const id = b.dataset.recSave;
+      const amountEl = $("#rec-edit-amount-" + id);
+      const dueEl = $("#rec-edit-due-" + id);
+      const debtorEl = $("#rec-edit-debtor-" + id);
+      try {
+        Store.updateReceivable(id, {
+          debtor: debtorEl ? debtorEl.value : "",
+          amount: amountEl ? parseInt(amountEl.value, 10) || 0 : 0,
+          due: dueEl ? dueEl.value : ""
+        });
+        editRecId = null;
+        toast("اتحفظ تعديل المستحق");
+      } catch (e) {
+        toast(e && e.message ? e.message : "مقدرتش أحفظ التعديل");
+      }
+      showScreen("receivables");
     }));
     $$("[data-rec-del]").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.armed) {

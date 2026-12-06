@@ -645,6 +645,30 @@ const Store = {
     return true;
   },
 
+  // تعديل مستحق — أخطاء واضحة بدل null (زي addSeasonalPlan).
+  updateReceivable(id, patch) {
+    const r = this.receivableById(id);
+    if (!r) throw new Error("المستحق مش موجود");
+    if (patch.debtor !== undefined) {
+      const d = String(patch.debtor).trim();
+      if (!d) throw new Error("اسم المدين مطلوب");
+      r.debtor = d;
+    }
+    if (patch.amount !== undefined) {
+      const a = Math.max(0, Math.floor(Number(patch.amount) || 0));
+      if (a <= 0) throw new Error("المبلغ لازم يكون أكبر من صفر");
+      if (a < (r.received || 0)) throw new Error("المبلغ أقل من اللي اتسجل استلامه");
+      r.amount = a;
+    }
+    if (patch.due !== undefined) {
+      const d = String(patch.due).trim();
+      if (!d || !parseDue(d)) throw new Error("ميعاد الاستحقاق مش تاريخ صحيح — الصيغة yyyy-mm-dd");
+      r.due = d;
+    }
+    this.save();
+    return r;
+  },
+
   isReceivableOverdue(rec, today) {
     if (!rec || rec.status !== "open") return false;
     const due = parseDue(rec.due);
@@ -802,6 +826,34 @@ const Store = {
     this.state.seasonal.splice(i, 1);
     this.save();
     return true;
+  },
+
+  // تعديل خطة موسمية — نفس أخطاء الإضافة الواضحة.
+  updateSeasonalPlan(id, patch) {
+    const p = this.seasonalPlans().find((x) => x.id === id);
+    if (!p) throw new Error("الخطة مش موجودة");
+    if (patch.name !== undefined) {
+      const n = String(patch.name).trim();
+      if (!n) throw new Error("اسم الخطة مطلوب");
+      p.name = n;
+    }
+    if (patch.target !== undefined) {
+      const t = Math.max(0, Math.floor(Number(patch.target) || 0));
+      if (t <= 0) throw new Error("هدف الخطة لازم يكون أكبر من صفر");
+      if (t < (p.saved || 0)) throw new Error("الهدف أقل من المدخر — عدّل بعد ما تسجل المدخر");
+      p.target = t;
+    }
+    if (patch.due !== undefined) {
+      const d = String(patch.due).trim();
+      if (!d || !parseDue(d)) throw new Error("ميعاد الاستحقاق مش تاريخ صحيح — الصيغة yyyy-mm-dd");
+      p.due = d;
+    }
+    if (patch.monthlyOverride !== undefined) {
+      const m = Math.floor(Number(patch.monthlyOverride) || 0);
+      p.monthlyOverride = m > 0 ? m : null;
+    }
+    this.save();
+    return p;
   },
 
   // تذكيرات موسمية: 30 و7 أيام قبل الاستحقاق (القبول) — ليست 7/3/1.
