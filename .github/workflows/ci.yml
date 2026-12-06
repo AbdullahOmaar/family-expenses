@@ -28,3 +28,7 @@ jobs:
         run: npm ci
       - name: اختبارات الربط + الشل + المزامنة
         run: ./frontend/run-tests.sh
+        env:
+          # فحص التخطيط (frontend/audit-layout.cjs) بيتخطى هنا: خطوط العربي على الـrunner
+          # بيغيّر عرض الأزرار وبيطلّع ملاحظات مش حقيقية. لازم يتشغّل محليًا قبل أي تغيير في التخطيط.
+          SKIP_LAYOUT_AUDIT: "1"
