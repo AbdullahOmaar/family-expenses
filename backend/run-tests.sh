@@ -7,7 +7,7 @@ cd "$DIR"
 FAIL=0
 echo "== verify-step1.sh"
 bash ./verify-step1.sh || FAIL=1
-for t in test-step2.py test-step3.py test-step4.py test-step5.py test-step6.py test-step7.py test-p36.py test-backup.py; do
+for t in test-step2.py test-step3.py test-step4.py test-step5.py test-step6.py test-step7.py test-p36.py test-backup.py test-auth.py; do
   echo "== $t"
   python3 "./$t" || FAIL=1
 done

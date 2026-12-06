@@ -104,10 +104,10 @@ def main():
         check("export storage inline", exp1["backup"]["storage"], "inline")
         check("export app", exp1["data"]["app"], "مصاريف العيلة والفواتير")
         check("export version", exp1["data"]["version"], 1)
-        check("export فيه obligations", "obligations" in exp1["data"]["tables"], True)
-        check("export فيه family_settings", "family_settings" in exp1["data"]["tables"], True)
-        check("export 14 التزام", len(exp1["data"]["tables"]["obligations"]), 14)
-        check("export بلا جداول فارغة", "incomes" in exp1["data"]["tables"], False)
+        check("export فيه obligations", "obligations" in exp1["data"]["data"], True)
+        check("export فيه family_settings", "family_settings" in exp1["data"]["data"], True)
+        check("export 14 التزام", len(exp1["data"]["data"]["obligations"]), 14)
+        check("export بلا جداول فارغة", "incomes" in exp1["data"]["data"], False)
         check("backup id بادئة", exp1["backup"]["id"].startswith("bak-"), True)
         s, exp2 = req("POST", "/backup/export", token=father)
         check("export تاني id مختلف", exp2["backup"]["id"] != exp1["backup"]["id"], True)
@@ -144,11 +144,11 @@ def main():
         s, b = req("POST", "/backup/restore", token=father, body={"data": bad, "checksum": "0" * 64})
         check("checksum غلط 409", s, 409)
         bad2 = json.loads(json.dumps(exp1["data"]))
-        bad2["tables"]["nope"] = []
+        bad2["data"]["nope"] = []
         s, b = req("POST", "/backup/restore", token=father, body={"data": bad2})
         check("جدول غير معروف 400", s, 400)
         bad3 = json.loads(json.dumps(exp1["data"]))
-        bad3["tables"]["obligations"][0]["hacked"] = 1
+        bad3["data"]["obligations"][0]["hacked"] = 1
         s, b = req("POST", "/backup/restore", token=father, body={"data": bad3})
         check("عمود غير معروف 400", s, 400)
         bad4 = json.loads(json.dumps(exp1["data"]))
@@ -162,7 +162,7 @@ def main():
         s, b = req("POST", "/backup/restore", token=father, body={})
         check("بلا data 400", s, 400)
         s, b = req("POST", "/backup/restore", token=father, body={"data": {"app": exp1["data"]["app"], "version": 1}})
-        check("بلا tables 400", s, 400)
+        check("بلا data خريطة 400", s, 400)
 
         # ---------- و) البيانات ما اتغيرتش بعد الرفض ----------
         s, d = req("GET", f"{F}/dashboard?asOf={ASOF}", token=father)

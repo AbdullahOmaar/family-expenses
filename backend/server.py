@@ -191,6 +191,13 @@ PERMISSIONS = ("all", "shared", "envelope")
 ROLE_PERMISSION = {"father": "all", "mother": "shared", "kids": "envelope"}
 PIN_LOCK_SECONDS = 30
 PIN_MAX_FAILURES = 3
+# صلاحية الجلسة: سقف مطلق + مهلة خمول — التوكن بلا انتهاء كان ثغرة
+# (قابلة للتغيير من البيئة للاختبار — القيم الافتراضية هي المعتمدة)
+SESSION_TTL_SECONDS = int(os.environ.get("IDEA07_SESSION_TTL", 12 * 3600))
+SESSION_IDLE_SECONDS = int(os.environ.get("IDEA07_SESSION_IDLE", 2 * 3600))
+# حد محاولات الدخول لكل عضو (مستقل عن قفل الـPIN) — نافذة متحركة
+LOGIN_MAX_FAILURES = int(os.environ.get("IDEA07_LOGIN_MAX_FAILURES", 8))
+LOGIN_WINDOW_SECONDS = int(os.environ.get("IDEA07_LOGIN_WINDOW", 900))
 
 # ---------- خطوة 3: الالتزامات والمصروفات والمحافظ ----------
 OBLIGATION_KINDS = ("installment", "school", "bill", "subscription", "gamaya", "debt", "rent")
@@ -560,6 +567,7 @@ def build_xlsx(sheets):
 
 SESSIONS = {}
 SESSIONS_LOCK = threading.Lock()
+LOGIN_FAILURES = {}  # member_id -> [datetime,...] محاولات فاشلة داخل النافذة
 
 
 def djb2(pin):
@@ -605,9 +613,10 @@ def ref_today():
     return date.today()
 
 
-def ref_ts():
-    """طابع زمني للسجلات يحترم IDEA07_TODAY (تثبيت التاريخ فقط، الوقت حقيقي)
-    حتى تبقى الاختبارات الحتمية متسقة مع ?asOf — بلا أثر في التشغيل العادي."""
+def ref_now():
+    """الساعة المرجعية للسجلات: الوقت الحقيقي مع تثبيت التاريخ على
+    IDEA07_TODAY عند ضبطه — كل مقارنة زمنية داخلية (الجلسات، النوافذ) تستخدمها
+    حتى تبقى متسقة مع الطوابع المكتوبة بـref_ts. بلا أثر في التشغيل العادي."""
     now = now_utc()
     raw = os.environ.get("IDEA07_TODAY")
     if raw:
@@ -616,7 +625,12 @@ def ref_ts():
             now = now.replace(year=d.year, month=d.month, day=d.day)
         except ValueError:
             pass
-    return ts(now)
+    return now
+
+
+def ref_ts():
+    """طابع زمني نصي للسجلات — من ref_now() (نفس الساعة المرجعية)."""
+    return ts(ref_now())
 
 
 
@@ -734,8 +748,16 @@ class Handler(BaseHTTPRequestHandler):
             raise err(401, "unauthorized", "سجّل الدخول أولاً")
         with SESSIONS_LOCK:
             sess = SESSIONS.get(token)
-        if not sess:
-            raise err(401, "unauthorized", "الجلسة منتهية — سجّل الدخول مجدداً")
+            if not sess:
+                raise err(401, "unauthorized", "الجلسة منتهية — سجّل الدخول مجدداً")
+            now = ref_now()
+            created = parse_ts(sess.get("created_at"))
+            last = parse_ts(sess.get("last_seen")) or created
+            if (created and (now - created).total_seconds() > SESSION_TTL_SECONDS) or \
+               (last and (now - last).total_seconds() > SESSION_IDLE_SECONDS):
+                SESSIONS.pop(token, None)
+                raise err(401, "session_expired", "انتهت صلاحية الجلسة — سجّل الدخول مجدداً")
+            sess["last_seen"] = ref_ts()
         return token, sess
 
     def require_family(self, family_id, sess):
@@ -1274,6 +1296,15 @@ class Handler(BaseHTTPRequestHandler):
             ).fetchone()
             if not member:
                 raise err(404, "not_found", "العضو غير موجود")
+            now = ref_now()
+            with SESSIONS_LOCK:
+                fails = [t for t in LOGIN_FAILURES.get(member_id, [])
+                         if (now - t).total_seconds() <= LOGIN_WINDOW_SECONDS]
+                LOGIN_FAILURES[member_id] = fails
+                if len(fails) >= LOGIN_MAX_FAILURES:
+                    wait = int(LOGIN_WINDOW_SECONDS - (now - fails[0]).total_seconds()) + 1
+                    raise err(429, "too_many_attempts",
+                              f"محاولات دخول كثيرة — انتظر {wait} ثانية")
             pin_hash = settings["pin_hash"]
             if pin_hash:
                 locked_until = parse_ts(settings["pin_locked_until"])
@@ -1293,6 +1324,8 @@ class Handler(BaseHTTPRequestHandler):
                             (failures,),
                         )
                     conn.commit()
+                    with SESSIONS_LOCK:
+                        LOGIN_FAILURES.setdefault(member_id, []).append(ref_now())
                     raise err(401, "invalid_pin", "الـPIN غير صحيح")
                 conn.execute(
                     "UPDATE family_settings SET pin_failures = 0, pin_locked_until = NULL WHERE family_id = 'fam-1'"
@@ -1300,8 +1333,12 @@ class Handler(BaseHTTPRequestHandler):
                 conn.commit()
             token = secrets.token_hex(32)
             with SESSIONS_LOCK:
-                SESSIONS[token] = {"user_id": member["id"], "family_id": "fam-1", "created_at": ref_ts()}
-            self.send_json(200, {"token": token, "user": self.user_out(member)})
+                SESSIONS[token] = {"user_id": member["id"], "family_id": "fam-1",
+                                   "created_at": ref_ts(), "last_seen": ref_ts()}
+                LOGIN_FAILURES.pop(member_id, None)
+            self.send_json(200, {"token": token, "user": self.user_out(member),
+                                 "expiresIn": SESSION_TTL_SECONDS,
+                                 "idleTimeout": SESSION_IDLE_SECONDS})
         finally:
             conn.close()
 
@@ -4784,9 +4821,10 @@ class Handler(BaseHTTPRequestHandler):
                 rows = self._backup_rows(conn, family_id, table)
                 if rows:
                     tables[table] = [self._sync_row_out(table, r) for r in rows]
+            # المظروف مطابق لـexportData في store.js: {app, version, exportedAt, data}
             payload = {
                 "app": "مصاريف العيلة والفواتير", "version": 1,
-                "familyId": family_id, "exportedAt": ref_ts(), "tables": tables,
+                "familyId": family_id, "exportedAt": ref_ts(), "data": tables,
             }
             blob = json.dumps(payload, ensure_ascii=False, sort_keys=True)
             size = len(blob.encode("utf-8"))
@@ -4802,6 +4840,7 @@ class Handler(BaseHTTPRequestHandler):
                 "backup": {"id": bid, "createdAt": ref_ts(), "size": size,
                            "storage": "inline", "checksum": checksum,
                            "rowCount": sum(len(v) for v in tables.values())},
+                "rowCount": sum(len(v) for v in tables.values()),
                 "data": payload,
             })
         finally:
@@ -4822,9 +4861,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise err(400, "invalid_field", "لقطة غير معروفة (app لا يطابق)")
             if data.get("version") != 1:
                 raise err(400, "invalid_field", "إصدار اللقطة غير مدعوم")
-            tables = data.get("tables")
+            # نقبل الشكلين: data = خريطة الجداول (الحالي)، أو data.tables (شكل قديم)
+            tables = data.get("data")
             if not isinstance(tables, dict):
-                raise err(400, "invalid_field", "tables مطلوبة")
+                tables = data.get("tables")
+            if not isinstance(tables, dict):
+                raise err(400, "invalid_field", "data مطلوبة (خريطة الجداول)")
             unknown_tables = sorted(set(tables) - set(SYNC_TABLES))
             if unknown_tables:
                 raise err(400, "invalid_field", "جداول غير معروفة: " + ", ".join(unknown_tables))
