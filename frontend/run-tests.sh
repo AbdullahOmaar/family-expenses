@@ -7,4 +7,5 @@ cd "$DIR"
 rc=0
 node ./test-sync.cjs || rc=1
 node ./test-shell.cjs || rc=1
+node ./test-cloud.cjs || rc=1
 exit $rc

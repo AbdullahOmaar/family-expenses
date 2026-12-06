@@ -450,6 +450,24 @@ main {
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+/* ---------- لافتة المزامنة (أوفلاين / تغييرات معلّقة) ---------- */
+.cloud-banner {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  margin: 0 12px;
+  padding: 10px 16px;
+  border-radius: 0 0 18px 18px;
+  background: var(--blue-soft);
+  color: var(--ink);
+  border: 1px solid var(--card-border);
+  border-top: none;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+.cloud-banner[hidden] { display: none; }
+
 .version-note {
   text-align: center;
   font-size: 13px;

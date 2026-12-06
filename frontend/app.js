@@ -2324,7 +2324,7 @@ function renderOnboarding() {
   <header class="app-header">
     <div class="title-block"><h1>أهلاً بيك في مصاريف العيلة والفواتير</h1><div class="sub">3 خطوات سريعة — أقل من دقيقتين</div></div>
   </header>
-  <p class="due">التأهيل محلي فقط — بلا حساب سيرفر حتى المزامنة؛ وإكماله يستبدل البيانات التجريبية كاملة ببياناتك؛ والتخطي يحتفظ بها. وتقدر تعدّل كل البيانات دي لاحقاً من الإعدادات.</p>
+  <p class="due">التأهيل محلي — الاتصال بسيرفر العيلة اختياري من الإعدادات بعد كده؛ وإكماله يستبدل البيانات التجريبية كاملة ببياناتك؛ والتخطي يحتفظ بها. وتقدر تعدّل كل البيانات دي لاحقاً من الإعدادات.</p>
   <div class="btn-row" style="margin-bottom:12px"><button class="btn secondary" id="onbSkip" type="button">تخطي التأهيل — ابدأ بالبيانات التجريبية</button></div>
   ${stepBody}`;
 }
@@ -2337,7 +2337,35 @@ function renderSettings() {
     <div class="title-block"><h1>الإعدادات</h1><div class="sub">راتبك، عملتك، حدود التنبيه، النسخ</div></div>
   </header>
 
-  <p class="due">إعدادات محلية فقط — بلا حساب سيرفر حتى المزامنة؛ العملة تسمية فقط بلا تحويل؛ اللغة عربي فقط في v1؛ يوم القبض يُخزَّن ويُعرض فقط — دورة الشهر تقويمية.</p>
+  <p class="due">كل حاجة بتتحفظ في الجهاز فورًا، وبتتزامن مع سيرفر العيلة لما تتصل؛ العملة تسمية فقط بلا تحويل؛ اللغة عربي فقط في v1؛ يوم القبض يُخزَّن ويُعرض فقط — دورة الشهر تقويمية.</p>
+
+  <div class="section-title"><h2>المزامنة مع السيرفر</h2></div>
+  <div class="card form-card" id="cloudCard">
+    <p class="due" id="cloudStatus" role="status" aria-live="polite">${typeof Cloud !== "undefined" ? Cloud.statusText() : "طبقة المزامنة مش محمّلة."}</p>
+    <div class="form-row">
+      <label>عنوان السيرفر
+        <input class="field-input" type="url" id="cloudBase" placeholder="http://127.0.0.1:8124" value="${typeof Api !== "undefined" ? Api.baseUrl : ""}">
+      </label>
+      <label>مين اللي بيدخل
+        <select class="field-input" id="cloudMember">
+          ${(Store.state.members || []).map((m) => `<option value="${m.id}" ${Store.state.currentMember === m.id ? "selected" : ""}>${m.name}</option>`).join("")}
+        </select>
+      </label>
+    </div>
+    <div class="form-row">
+      <label>رمز الدخول (PIN)
+        <input class="field-input" type="password" inputmode="numeric" autocomplete="current-password" id="cloudPin" placeholder="••••">
+      </label>
+    </div>
+    <div class="btn-row">
+      <button class="btn" id="cloudConnectBtn" type="button">اتصل</button>
+      <button class="btn secondary" id="cloudPullBtn" type="button">مزامنة الآن</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn secondary" id="cloudOutBtn" type="button">خروج من السيرفر</button>
+    </div>
+    <p class="due">أول اتصال: بيانات السيرفر هي المرجع. بعد كده أي تعديل بيتبعت لوحده، وأي تعديل من جهاز تاني بيتسحب — ولو مفيش نت بيتخزن هنا ويتبعت لما يرجع.</p>
+  </div>
 
   <div class="section-title"><h2>بياناتك</h2></div>
   <div class="card form-card">
@@ -3124,6 +3152,39 @@ function bindScreenEvents(route) {
     });
   }
 
+  if (route === "settings" && typeof Cloud !== "undefined") {
+    const paint = () => { const el = $("#cloudStatus"); if (el) el.textContent = Cloud.statusText(); };
+    const connectBtn = $("#cloudConnectBtn");
+    if (connectBtn) connectBtn.addEventListener("click", async () => {
+      const baseUrl = ($("#cloudBase").value || "").trim();
+      const memberId = $("#cloudMember") ? $("#cloudMember").value : "father";
+      const pin = $("#cloudPin") ? $("#cloudPin").value : "";
+      connectBtn.disabled = true;
+      connectBtn.textContent = "بنتصل…";
+      const res = await Cloud.signIn({ memberId, pin, baseUrl });
+      if (res.ok) toast("اتصلنا بالسيرفر — البيانات اتزامنت");
+      else toast("الدخول فشل: " + res.error);
+      showScreen("settings");
+    });
+    const pullBtn = $("#cloudPullBtn");
+    if (pullBtn) pullBtn.addEventListener("click", async () => {
+      pullBtn.disabled = true;
+      const res = await Cloud.pullNow();
+      pullBtn.disabled = false;
+      if (res.skipped) toast("مش متصل بسيرفر — الشغل محلي");
+      else if (res.error) toast("المزامنة فشلت: " + res.error);
+      else toast(res.applied ? `اتسحب ${res.applied} تغيير من السيرفر` : "مفيش جديد على السيرفر");
+      showScreen("settings");
+    });
+    const outBtn = $("#cloudOutBtn");
+    if (outBtn) outBtn.addEventListener("click", async () => {
+      await Cloud.signOut();
+      toast("خرجنا من السيرفر — الشغل بيكمل محلي في الجهاز");
+      showScreen("settings");
+    });
+    paint();
+  }
+
   if (route === "settings") {
     const saveProfile = $("#saveProfileBtn");
     if (saveProfile) saveProfile.addEventListener("click", () => {
@@ -3807,4 +3868,11 @@ if (typeof window !== "undefined" && window.document) setInterval(checkInactivit
 showScreen(currentRoute());
 // إشعار متصفح واحد عند الفتح (P2-19): التزامات متأخرة + إذن ممنوح — بلا مؤقت.
 notifyOverdueOnOpen(new Date());
+
+/* ---------- المزامنة مع السيرفر (اختيارية — لو cloud.js محمّل) ---------- */
+if (typeof Cloud !== "undefined") {
+  Cloud.start();
+  // لما السحب بيجيب صفوف جديدة، الشاشة اللي مفتوحة بتترسم تاني بالبيانات الجديدة.
+  window.addEventListener("cloud:applied", () => showScreen(currentRoute()));
+}
 

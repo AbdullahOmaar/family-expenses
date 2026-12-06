@@ -1,4 +1,4 @@
-// فحص الشل (index.html): هل الصفحة بتحمّل السكربتات بالترتيب الصح،
+// فحص الشل (index.html في جذر الريبو): هل الصفحة بتحمّل السكربتات بالترتيب الصح،
 // الشاشات الـ٢٧ موجودة بأرقامها، التنقل السفلي شغال، وكل شاشة بترسم محتوى.
 // محتاج jsdom (اختياري): لو مش متاح الاختبار بيتخطى بدل ما يفشل.
 const fs = require("fs");
@@ -28,7 +28,7 @@ const routePairs = [...routesBlock.slice(0, routesBlock.indexOf("};")).matchAll(
   .map((m) => [m[1], m[2]]);
 
 const errors = [];
-JSDOM.fromFile(path.join(DIR, "index.html"), {
+JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
   runScripts: "dangerously",
   resources: "usable",
   pretendToBeVisual: true,
@@ -48,6 +48,8 @@ JSDOM.fromFile(path.join(DIR, "index.html"), {
     check("مفيش شاشة زايدة في الشل", sections.filter((id) => !routePairs.some(([, r]) => r === id)), []);
     check("التنقل السفلي ٤ تبويبات", [...d.querySelectorAll(".bottom-nav .nav-btn")].map((b) => b.dataset.route), ["home", "installments", "bills", "add"]);
     check("عنصر التوست موجود", !!d.getElementById("toast"), true);
+    check("لافتة المزامنة موجودة ومخفية", [!!d.getElementById("cloud-banner"), d.getElementById("cloud-banner").hidden], [true, true]);
+    check("ترتيب السكربتات", [...d.querySelectorAll("script[src]")].map((x) => x.getAttribute("src").replace("frontend/", "")), ["data.js", "store.js", "api.js", "sync.js", "cloud.js", "app.js"]);
     check("مفيش أخطاء تحميل", errors, []);
 
     // عدّي التأهيل لو ظاهر (٣ خطوات) لحد ما نوصل لشاشة عادية
@@ -79,6 +81,13 @@ JSDOM.fromFile(path.join(DIR, "index.html"), {
       if (!el || el.innerHTML.trim().length < 20) empty.push(route);
     }
     check("كل شاشة بترسم محتوى", empty, []);
+
+    // كارت المزامنة في الإعدادات
+    w.location.hash = "#/settings";
+    w.dispatchEvent(new w.HashChangeEvent("hashchange"));
+    check("كارت المزامنة موجود", !!d.getElementById("cloudCard"), true);
+    check("حالة المزامنة قبل الاتصال", (d.getElementById("cloudStatus") || {}).textContent || "", "مش متصل بسيرفر — كل الشغل محلي في الجهاز، والبيانات بتتحفظ عادي.");
+    check("زرار الاتصال موجود", !!d.getElementById("cloudConnectBtn"), true);
     check("مفيش أخطاء أثناء التنقل", errors, []);
 
     console.log(`TEST SHELL: ${pass} passed, ${fails.length} failed`);
