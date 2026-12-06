@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#5B8DC9">
+<title>مصاريف العيلة والفواتير</title>
+<link rel="stylesheet" href="frontend/styles.css">
+</head>
+<body>
+<div class="app">
+  <main>
+
+    <!-- لوحة الشهر -->
+    <section class="screen" id="screen-home"></section>
+    <!-- الأقساط -->
+    <section class="screen" id="screen-installments"></section>
+    <!-- الفواتير -->
+    <section class="screen" id="screen-bills"></section>
+    <!-- إضافة مصروف -->
+    <section class="screen" id="screen-add"></section>
+    <!-- إدارة الالتزامات -->
+    <section class="screen" id="screen-manage"></section>
+    <!-- التذكيرات -->
+    <section class="screen" id="screen-reminders"></section>
+    <!-- التقرير الشهري -->
+    <section class="screen" id="screen-report"></section>
+    <!-- أدوار العائلة -->
+    <section class="screen" id="screen-roles"></section>
+    <!-- أفراد الأسرة -->
+    <section class="screen" id="screen-members"></section>
+    <!-- ميزانيات الشهر -->
+    <section class="screen" id="screen-budgets"></section>
+    <!-- أهداف الادخار -->
+    <section class="screen" id="screen-goals"></section>
+    <!-- الذهب -->
+    <section class="screen" id="screen-gold"></section>
+    <!-- رسائل البنك -->
+    <section class="screen" id="screen-sms"></section>
+    <!-- مقفل -->
+    <section class="screen" id="screen-lock"></section>
+    <!-- الأمان والنسخ -->
+    <section class="screen" id="screen-security"></section>
+    <!-- التأهيل -->
+    <section class="screen" id="screen-onboarding"></section>
+    <!-- الإعدادات -->
+    <section class="screen" id="screen-settings"></section>
+    <!-- تفاصيل الالتزام -->
+    <section class="screen" id="screen-obligation"></section>
+    <!-- المستحقات -->
+    <section class="screen" id="screen-receivables"></section>
+    <!-- مصاريف موسمية -->
+    <section class="screen" id="screen-seasonal"></section>
+    <!-- طلبات المصروف -->
+    <section class="screen" id="screen-requests"></section>
+    <!-- فلوس محررة -->
+    <section class="screen" id="screen-freed"></section>
+    <!-- محافظي -->
+    <section class="screen" id="screen-wallets"></section>
+    <!-- تقويم الدفع -->
+    <section class="screen" id="screen-calendar"></section>
+    <!-- الاشتراكات -->
+    <section class="screen" id="screen-subscriptions"></section>
+    <!-- حاسبة الزكاة -->
+    <section class="screen" id="screen-zakat"></section>
+    <!-- خطة سداد الديون -->
+    <section class="screen" id="screen-debtplan"></section>
+
+  </main>
+
+  <nav class="bottom-nav" aria-label="التنقل الرئيسي">
+    <button class="nav-btn" type="button" data-route="home" aria-label="الرئيسية">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>
+      <span>الرئيسية</span>
+    </button>
+    <button class="nav-btn" type="button" data-route="installments" aria-label="الأقساط">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>
+      <span>الأقساط</span>
+    </button>
+    <button class="nav-btn" type="button" data-route="bills" aria-label="الفواتير">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg>
+      <span>الفواتير</span>
+    </button>
+    <button class="nav-btn" type="button" data-route="add" aria-label="إضافة مصروف">
+      <span class="plus-dot">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>
+      </span>
+      <span>إضافة</span>
+    </button>
+  </nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</div>
+
+<script src="frontend/data.js"></script>
+<script src="frontend/store.js"></script>
+<script src="frontend/app.js"></script>
+</body>
+</html>
