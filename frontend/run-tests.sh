@@ -9,6 +9,8 @@ rc=0
 node ./test-sync.cjs || rc=1
 node ./test-shell.cjs || rc=1
 node ./test-cloud.cjs || rc=1
+# فحص تجربة الاستخدام: أزرار ميتة، CRUD، حالات فاضية، تطابق أرقام
+node ./test-ux.cjs || rc=1
 # فحص تخطيط الموبايل لكل الشاشات — بيتخطى نفسه لو مفيش Chrome
 node ./audit-layout.cjs || rc=1
 exit $rc

@@ -1949,7 +1949,7 @@ function renderBudgets() {
           <input class="field-input" type="number" min="0" value="${b.limit}" data-limit-for="${b.category}">
         </label>
       </div>
-      <div class="btn-row"><button class="btn secondary" data-save-budget="${b.category}" type="button">حفظ الحد</button></div>
+      <div class="btn-row wrap"><button class="btn secondary" data-save-budget="${b.category}" type="button">حفظ الحد</button>${b.limit > 0 ? `<button class="btn secondary" data-clear-budget="${b.category}" type="button">مسح الحد</button>` : ""}</div>
     </div>`).join("");
 
   return `
@@ -2924,6 +2924,12 @@ function bindScreenEvents(route) {
   }
 
   if (route === "budgets") {
+    $$("[data-clear-budget]").forEach((b) => b.addEventListener("click", () => {
+      const cat = b.dataset.clearBudget;
+      Store.setBudget(cat, 0);
+      toast(`اتمسح حد ${cat} — مفيش حد شهري على التصنيف ده`);
+      showScreen("budgets");
+    }));
     $$("[data-save-budget]").forEach((b) => b.addEventListener("click", () => {
       const cat = b.dataset.saveBudget;
       const card = b.closest(".card");
