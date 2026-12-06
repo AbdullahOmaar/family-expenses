@@ -38,9 +38,16 @@ const RENEWABLE_KINDS = ["bill", "subscription", "rent"];
 
 // يستخرج تاريخاً من نص عربي مثل "28 نوفمبر" أو "يتجدد 5 ديسمبر".
 // year افتراضياً سنة اليوم. يعيد null إن لم يجد تاريخاً.
+// تنسيق التاريخ الموحّد: yyyy-mm-dd. بنقبل الشكل القديم "5 ديسمبر" للبيانات المحفوظة قبل التوحيد.
 function parseDue(str, year) {
   if (!str) return null;
-  const m = String(str).match(/(\d{1,2})\s+(يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر)/);
+  const s = String(str).trim();
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (iso) {
+    const d = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+    return isNaN(d.getTime()) ? null : d;
+  }
+  const m = s.match(/(\d{1,2})\s+(يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر)/);
   if (!m) return null;
   const y = year || new Date().getFullYear();
   return new Date(y, AR_MONTH_IDX[m[2]], parseInt(m[1], 10));
@@ -742,9 +749,14 @@ const Store = {
   },
 
   addSeasonalPlan(data) {
+    // أخطاء واضحة بدل null — الشاشة بتعرض نص الخطأ نفسه للمستخدم.
+    const name = (data.name || "").trim();
+    if (!name) throw new Error("اسم الخطة مطلوب");
     const target = Math.max(0, Math.floor(data.target || 0));
-    if (!data.name || !data.name.trim() || target <= 0 || !data.due || !data.due.trim()) return null;
-    if (!parseDue(data.due.trim())) return null;
+    if (target <= 0) throw new Error("هدف الخطة لازم يكون أكبر من صفر");
+    const dueStr = (data.due || "").trim();
+    if (!dueStr) throw new Error("ميعاد الاستحقاق مطلوب بصيغة yyyy-mm-dd");
+    if (!parseDue(dueStr)) throw new Error("ميعاد الاستحقاق مش تاريخ صحيح — الصيغة المطلوبة yyyy-mm-dd");
     const template = SEASONAL_TEMPLATE_LABELS[data.template] ? data.template : "custom";
     const createdMonth = data.createdMonth || isoDay(new Date()).slice(0, 7);
     const plan = {

@@ -124,6 +124,54 @@
     found.forEach((f) => problems.push(Object.assign({ route }, f)));
   }
 
+  // ---------- وضع «المشي» (walk=1): بنكلم كل زرار/رابط من صفحة نضيفة ----------
+  // المشغّل (clickwalk.cjs) بيعيد تحميل الصفحة لكل عنصر، فمفيش حالة قديمة
+  // من الضغطة اللي قبلها بتخلي الزرار يبان ميت وهو مش ميت.
+  if (params.get("walk")) {
+    const skip = (el) => {
+      const href = el.getAttribute && el.getAttribute("href");
+      if (href && /^https?:/i.test(href)) return true;      // رابط خارجي
+      if (el.hasAttribute("download")) return true;
+      if (el.matches("[data-export-backup],[data-export],[data-server-report]")) return true;
+      // شريحة تصنيف مختارة بالفعل: الضغط عليها تاني مفيش فيه تغيير — مش عيب
+      if (el.getAttribute("aria-pressed") === "true") return true;
+      return false;
+    };
+    const controlsOf = (route) => {
+      showScreen(route);
+      const sec = document.getElementById(ROUTES[route].el);
+      return sec ? [...sec.querySelectorAll("button, a[href]")].filter((el) => !skip(el)) : [];
+    };
+    const snap = (route) => {
+      const sec = document.getElementById(ROUTES[route].el);
+      const toastEl = document.getElementById("toast");
+      return [location.hash, sec ? sec.innerHTML.length : 0, JSON.stringify(Store.state).length, toastEl ? toastEl.textContent : ""].join("|");
+    };
+    window.__walkCount = (route) => controlsOf(route).length;
+    window.__walkOne = (route, i) => {
+      location.hash = "#/" + route;
+      const list = controlsOf(route);
+      const el = list[i];
+      if (!el) return { skip: true };
+      const label = ((el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 34)) || el.className || el.tagName;
+      // الطباعة بتفتح نافذة نظام مالهاش أثر في الـDOM — بنسجّلها كأثر
+      window.__printed = false;
+      window.print = () => { window.__printed = true; };
+      const before = snap(route);
+      let err = "";
+      try {
+        el.click();
+      } catch (e) {
+        err = String(e && e.message ? e.message : e);
+      }
+      const after = snap(route) + "|" + window.__printed;
+      return { label, changed: before !== after, err, html: el.outerHTML.slice(0, 160) };
+    };
+    document.getElementById("out").textContent = "ready";
+    window.__auditDone = true;
+    return;
+  }
+
   routes.forEach(auditScreen);
   document.getElementById("out").textContent = JSON.stringify({ width, checked: routes.length, problems }, null, 1);
   window.__auditDone = true;

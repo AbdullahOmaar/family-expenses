@@ -192,6 +192,19 @@ async function loadServerReport() {
   }
 }
 
+// عرض التاريخ للقارئ: بنقبل yyyy-mm-dd والشكل القديم "5 ديسمبر".
+function dueText(due) {
+  if (!due) return "—";
+  const d = parseDue(due);
+  return d ? fmtDay(d) : String(due);
+}
+// تحويل أي تاريخ محفوظ لصيغة الإدخال الموحّدة yyyy-mm-dd.
+function isoDue(due) {
+  if (!due) return "";
+  const d = parseDue(due);
+  return d ? isoDay(d) : String(due);
+}
+
 function renderHome() {
   const s = Store.state;
   const today = new Date();
@@ -865,7 +878,7 @@ function renderReceivables() {
     return `<div class="manage-row">
       <div class="list-row">
         <span class="icon-tile">${icon("wallet")}</span>
-        <div class="grow"><div class="name">${esc(r.debtor)}</div><div class="due">المبلغ: <span class="num">${fmt(r.amount)}</span> ${curLabel()} • ميعاده ${r.due}</div><div class="due">${r.status === "open" ? (overdue ? `اتأخر ${Store.receivableOverdueDays(r, today)} يوم` : (r.received > 0 ? `مستلم <span class="num">${fmt(r.received)}</span> ${curLabel()} — متبقٍ <span class="num">${fmt(remaining)}</span>` : "لم يُستلم بعد")) : RECEIVABLE_STATUS_LABELS[r.status]}</div>${recs}</div>
+        <div class="grow"><div class="name">${esc(r.debtor)}</div><div class="due">المبلغ: <span class="num">${fmt(r.amount)}</span> ${curLabel()} • ميعاده ${dueText(r.due)}</div><div class="due">${r.status === "open" ? (overdue ? `اتأخر ${Store.receivableOverdueDays(r, today)} يوم` : (r.received > 0 ? `مستلم <span class="num">${fmt(r.received)}</span> ${curLabel()} — متبقٍ <span class="num">${fmt(remaining)}</span>` : "لم يُستلم بعد")) : RECEIVABLE_STATUS_LABELS[r.status]}</div>${recs}</div>
         <div class="end"><div class="amount num">${fmt(remaining)}</div><span class="chip${overdue ? " coral" : ""}">${r.status === "open" ? (overdue ? "متأخر" : "مفتوح") : RECEIVABLE_STATUS_LABELS[r.status]}</span></div>
       </div>
       ${isFather && r.status === "open" ? `<div class="row-actions">
@@ -890,7 +903,7 @@ function renderReceivables() {
   ${isFather ? `<div class="card form-card">
     <div class="field"><label for="recDebtor">مين المدين؟</label><input class="input" id="recDebtor" type="text" placeholder="مثال: أحمد"></div>
     <div class="field"><label for="recAmount">المبلغ (${curLabel()})</label><input class="input" id="recAmount" type="number" min="1" inputmode="numeric" placeholder="2000"></div>
-    <div class="field"><label for="recDue">ميعاد الاستحقاق</label><input class="input" id="recDue" type="text" placeholder="مثال: 15 ديسمبر"></div>
+    <div class="field"><label for="recDue">ميعاد الاستحقاق</label><input class="input" id="recDue" type="date"></div>
     <button class="btn" id="addRecBtn" type="button">+ تسجيل مستحق</button>
   </div>` : `<div class="card"><p class="due">التسجيل والتعديل للأب فقط — أنت تشوف القائمة بس.</p></div>`}
   <div class="section-title"><h2>مفتوحة</h2><span class="chip">${open.length}</span></div>
@@ -916,7 +929,7 @@ function renderSeasonal() {
     return `<div class="manage-row">
       <div class="list-row">
         <span class="icon-tile">${icon("calendar")}</span>
-        <div class="grow"><div class="name">${esc(p.name)}${p.status === "done" ? ` <span class="chip" style="background:var(--mint);color:var(--mint-ink)">مكتملة</span>` : ""}</div><div class="due">${SEASONAL_TEMPLATE_LABELS[p.template] || "مخصص"} • الهدف: <span class="num">${fmt(p.target)}</span> ${curLabel()} • ميعاده ${p.due}</div><div class="due">مدخر <span class="num">${fmt(p.saved || 0)}</span> ${curLabel()} (${pct}%)${p.status === "active" ? ` • الحجز الشهري: <span class="num">${fmt(monthly)}</span> ${curLabel()}${p.monthlyOverride ? " (تجاوز يدوي)" : ""}` : ""}${shortfall > 0 ? ` • <span class="chip coral">متأخر ${fmt(shortfall)}</span>` : ""}</div></div>
+        <div class="grow"><div class="name">${esc(p.name)}${p.status === "done" ? ` <span class="chip" style="background:var(--mint);color:var(--mint-ink)">مكتملة</span>` : ""}</div><div class="due">${SEASONAL_TEMPLATE_LABELS[p.template] || "مخصص"} • الهدف: <span class="num">${fmt(p.target)}</span> ${curLabel()} • ميعاده ${dueText(p.due)}</div><div class="due">مدخر <span class="num">${fmt(p.saved || 0)}</span> ${curLabel()} (${pct}%)${p.status === "active" ? ` • الحجز الشهري: <span class="num">${fmt(monthly)}</span> ${curLabel()}${p.monthlyOverride ? " (تجاوز يدوي)" : ""}` : ""}${shortfall > 0 ? ` • <span class="chip coral">متأخر ${fmt(shortfall)}</span>` : ""}</div></div>
         <div class="end"><div class="amount num">${fmt(p.target)}</div><span class="chip">${p.status === "done" ? "مكتملة" : "نشطة"}</span></div>
       </div>
       ${isFather && p.status === "active" ? `<div class="row-actions">
@@ -943,7 +956,7 @@ function renderSeasonal() {
     <div class="field"><label for="seaTemplate">القالب</label><select id="seaTemplate" class="field-input">${Object.entries(SEASONAL_TEMPLATE_LABELS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
     <div class="field"><label for="seaName">اسم المصروف الموسمي</label><input class="input" id="seaName" type="text" placeholder="مثال: دخول مدارس سبتمبر"></div>
     <div class="field"><label for="seaTarget">الهدف (${curLabel()})</label><input class="input" id="seaTarget" type="number" min="1" inputmode="numeric" placeholder="8000"></div>
-    <div class="field"><label for="seaDue">ميعاد الاستحقاق</label><input class="input" id="seaDue" type="text" placeholder="مثال: 1 سبتمبر"></div>
+    <div class="field"><label for="seaDue">ميعاد الاستحقاق</label><input class="input" id="seaDue" type="date"></div>
     <div class="field"><label for="seaOverride">حجز شهري يدوي (اختياري — اتركه فاضياً للحساب التلقائي)</label><input class="input" id="seaOverride" type="number" min="1" inputmode="numeric" placeholder=""></div>
     <button class="btn" id="addSeaBtn" type="button">+ إضافة خطة موسمية</button>
   </div>` : `<div class="card"><p class="due">إضافة الخطط والتسجيل للأب فقط — أنت تشوف الخطط بس.</p></div>`}
@@ -1060,10 +1073,16 @@ function renderWallets() {
   const row = (w) => {
     const exps = Store.walletExpenses(w.id).length;
     const neg = w.balance < 0;
+    // سبب رفض الحذف ظاهر على البطاقة قبل ما المستخدم يجرّب (السلوك نفسه ما اتغيرش).
+    const noDeleteWhy = w.balance !== 0
+      ? `مش هتتحذف: فيها رصيد ${fmt(w.balance)} ${curLabel()} — انقل الرصيد لمحفظة تانية الأول`
+      : exps > 0
+        ? `مش هتتحذف: عليها ${exps} مصروف مسجَّل — الحذف بيتاح للمحافظ الفاضية بس`
+        : "";
     return `<div class="manage-row">
       <div class="list-row">
         <span class="icon-tile">${icon("wallet")}</span>
-        <div class="grow"><div class="name">${esc(w.name)}</div><div class="due">${exps} مصروف مسجَّل من هذه المحفظة</div></div>
+        <div class="grow"><div class="name">${esc(w.name)}</div><div class="due">${exps} مصروف مسجَّل من هذه المحفظة</div>${noDeleteWhy ? `<div class="due" style="color:var(--coral-ink)">${noDeleteWhy}</div>` : ""}</div>
         <div class="end"><div class="amount num">${fmt(w.balance)}</div><div class="due">${curLabel()}${neg ? ` • <span style="color:var(--coral-ink);font-weight:700">سالب ${fmt(-w.balance)}</span>` : ""}</div></div>
       </div>
       ${isFather ? `<div class="row-actions">
@@ -1405,7 +1424,7 @@ function renderManageForm() {
     <h2>${o ? "تعديل: " + esc(o.name) : "إضافة التزام جديد"}</h2>
     ${field("النوع", `<select id="mf-kind" class="field-input">${["installment", "school", "bill", "subscription", "gamaya", "debt", "rent"].map(opt).join("")}</select>`)}
     ${field("الاسم", input("name", v("name", ""), "text", "مثال: قسط التلاجة"))}
-    ${field("تاريخ الاستحقاق", input("due", v("due", ""), "text", "5 ديسمبر"))}
+    ${field("تاريخ الاستحقاق", input("due", isoDue(v("due", "")), "date", ""))}
     ${group("installment",
       field("الجهة", input("entity", v("entity", ""), "text", "ValU / Contact / محل")) +
       field("المبلغ الشهري", input("monthly", num("monthly", ""), "number", "1200")) +
@@ -1465,7 +1484,7 @@ function waReminderText(o, today) {
   const t = today || new Date();
   const overdue = Store.isOverdue(o, t);
   const days = overdue ? Store.overdueDays(o, t) : 0;
-  return `تذكير من مصاريف العيلة: ${o.name} — ${fmt(Store.obligationAmount(o))} ${curLabel()} — ميعاده ${o.due}${overdue ? ` — اتأخر ${days} يوم` : ""}.`;
+  return `تذكير من مصاريف العيلة: ${o.name} — ${fmt(Store.obligationAmount(o))} ${curLabel()} — ميعاده ${dueText(o.due)}${overdue ? ` — اتأخر ${days} يوم` : ""}.`;
 }
 function weeklySummaryText(today) {
   const t = today || new Date();
@@ -2362,7 +2381,7 @@ function renderOnboarding() {
         <input class="field-input" type="text" id="onbObExtra" value="${esc(s.obExtra)}">
       </label>
       <label>ميعاد الاستحقاق
-        <input class="field-input" type="text" id="onbObDue" value="${esc(s.obDue)}" placeholder="مثال: 5 ديسمبر">
+        <input class="field-input" type="date" id="onbObDue" value="${esc(isoDue(s.obDue))}">
       </label>
     </div>` : "";
   const stepBody = s.step === 1 ? `
@@ -3485,8 +3504,15 @@ function bindScreenEvents(route) {
   }
 
   if (route === "seasonal") {
+    // تاريخ ISO للاستحقاق الجاي (الشهر يوم) — الشكل الموحّد yyyy-mm-dd.
+    const nextDue = (month, day) => {
+      const t = new Date();
+      let y = t.getFullYear();
+      if (new Date(y, month - 1, day) < new Date(y, t.getMonth(), t.getDate())) y += 1;
+      return isoDay(new Date(y, month - 1, day));
+    };
     const SEASONAL_TEMPLATE_DEFAULTS = {
-      school: { name: "دخول مدارس", due: "1 سبتمبر" },
+      school: { name: "دخول مدارس", due: nextDue(9, 1) },
       ramadan: { name: "رمضان", due: "" },
       "eid-fitr": { name: "عيد الفطر", due: "" },
       "eid-adha": { name: "عيد الأضحى", due: "" },
@@ -3503,14 +3529,19 @@ function bindScreenEvents(route) {
     });
     const addBtn = $("#addSeaBtn");
     if (addBtn) addBtn.addEventListener("click", () => {
-      const p = Store.addSeasonalPlan({
-        name: $("#seaName").value,
-        target: Math.max(0, parseInt($("#seaTarget").value, 10) || 0),
-        due: $("#seaDue").value,
-        template: $("#seaTemplate").value,
-        monthlyOverride: Math.max(0, parseInt($("#seaOverride").value, 10) || 0) || null
-      });
-      if (!p) { toast("اكتب اسم الخطة والهدف وميعاد الاستحقاق (مثال: 1 سبتمبر)"); return; }
+      let p;
+      try {
+        p = Store.addSeasonalPlan({
+          name: $("#seaName").value,
+          target: Math.max(0, parseInt($("#seaTarget").value, 10) || 0),
+          due: $("#seaDue").value,
+          template: $("#seaTemplate").value,
+          monthlyOverride: Math.max(0, parseInt($("#seaOverride").value, 10) || 0) || null
+        });
+      } catch (e) {
+        toast(e && e.message ? e.message : "مقدرتش أضيف الخطة");
+        return;
+      }
       toast(`اتضافت خطة موسمية: ${p.name} — حجز شهري ${fmt(Store.seasonalMonthly(p, new Date()))} ${curLabel()}`);
       showScreen("seasonal");
     });
@@ -3642,8 +3673,11 @@ function bindScreenEvents(route) {
     }));
     $$("[data-wallet-del]").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.armed) {
+        const w = Store.walletById(b.dataset.walletDel);
         if (Store.deleteWallet(b.dataset.walletDel)) toast("اتحذفت المحفظة");
-        else toast("لا يمكن حذف المحفظة — فيها رصيد أو مصاريف (انقل رصيدها أولاً)");
+        else if (w && w.balance !== 0) toast(`مش هتتحذف: فيها رصيد ${fmt(w.balance)} ${curLabel()} — انقل الرصيد لمحفظة تانية الأول`);
+        else if (w) toast(`مش هتتحذف: عليها ${Store.walletExpenses(w.id).length} مصروف مسجَّل — الحذف بيتاح للمحافظ الفاضية بس`);
+        else toast("لا يمكن حذف المحفظة");
         showScreen("wallets");
       } else {
         b.dataset.armed = "1";

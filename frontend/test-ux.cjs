@@ -168,6 +168,33 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("مسح الحد بيرجّع التصنيف بلا حد", Store.budgetFor(bcat) === 0, String(Store.budgetFor(bcat)));
     check("الزرار بيختفي بعد المسح", ![...d.querySelectorAll("[data-clear-budget]")].some((b) => b.dataset.clearBudget === bcat), "لسه ظاهر");
 
+    // ---------- ٦) توحيد التاريخ: yyyy-mm-dd ----------
+    Store.reset();
+    const p1 = Store.addSeasonalPlan({ name: "خطة ISO", target: 1200, due: "2026-12-31" });
+    check("إضافة خطة موسمية بتاريخ yyyy-mm-dd", !!p1 && Store.seasonalPlans().some((x) => x.id === p1.id), "ما اتضافتش");
+    check("تاريخ الخطة متخزّن بصيغة yyyy-mm-dd", p1 && p1.due === "2026-12-31", p1 && p1.due);
+    const isoOk = w.eval("parseDue")("2026-12-31");
+    check("parseDue بتفهم yyyy-mm-dd", isoOk instanceof w.Date && isoOk.getDate() === 31 && isoOk.getMonth() === 11, String(isoOk));
+    check("parseDue لسه بتفهم الشكل القديم", !!w.eval("parseDue")("5 ديسمبر"), "الشكل القديم بقى مش مقروء");
+    let msg = "";
+    try { Store.addSeasonalPlan({ name: "خطة غلط", target: 500, due: "31/12/2026" }); } catch (e) { msg = e.message; }
+    check("تاريخ غلط بيرمي خطأ واضح", /yyyy-mm-dd/.test(msg), msg || "مفيش خطأ");
+    let msg2 = "";
+    try { Store.addSeasonalPlan({ name: "", target: 500, due: "2026-12-31" }); } catch (e) { msg2 = e.message; }
+    check("اسم فاضي بيرمي خطأ واضح", /اسم/.test(msg2), msg2 || "مفيش خطأ");
+    if (p1) Store.deleteSeasonalPlan(p1.id);
+
+    // ---------- ٧) سبب رفض حذف المحفظة ظاهر ----------
+    const wl = Store.addWallet({ name: "محفظة عليها رصيد", balance: 250 });
+    showScreen("wallets");
+    const wHtml = d.getElementById("screen-wallets").innerHTML;
+    check("سبب رفض الحذف مكتوب على البطاقة", wHtml.includes("مش هتتحذف") && wHtml.includes("250"), "الرسالة مش ظاهرة");
+    check("حذف المحفظة اللي عليها رصيد مرفوض", Store.deleteWallet(wl.id) === false, "اتحذفت");
+    Store.updateWalletBalance ? null : null;
+    wl.balance = 0;
+    Store.save();
+    Store.deleteWallet(wl.id);
+
     // ---------- التقرير ----------
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
