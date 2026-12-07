@@ -2623,7 +2623,8 @@ function renderSettings() {
   <div class="section-title"><h2>واتساب</h2></div>
   <div class="card form-card">
     <p class="due">رقم الواتساب الافتراضي هو رقم الأب نفسه — التذكير يفتح wa.me لرقمه بنص جاهز. ورابط مجموعة العائلة اختياري (يغيّر المستلم — والنص يُنسخ والصقه في المجموعة لأن رابط الدعوة لا يحمل نصاً جاهزاً).</p>
-    <div class="form-row">      <label>رقم الواتساب (الأب)
+    <div class="form-row">
+      <label>رقم الواتساب (الأب)
         <input class="field-input" type="tel" id="setWaNumber" value="${esc(s.whatsappNumber || "")}" placeholder="مثال: 01xxxxxxxxx">
       </label>
       <label>رابط مجموعة العائلة (اختياري)
