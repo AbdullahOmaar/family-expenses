@@ -8,4 +8,11 @@
 // سيبها فاضية في التطوير المحلي — ساعتها بيستخدم منفذ السيرفر
 // الافتراضي على نفس الجهاز (8124).
 // ============================================================
-window.IDEA07_CONFIG = { apiBase: "" };
+window.IDEA07_CONFIG = {
+  // سيرفر المزامنة بين الأجهزة (Cloudflare Worker أو سيرفر التطوير المحلي).
+  // سيبها فاضية = مفيش مزامنة سحابية، والتطبيق شغال محلي بالكامل.
+  // مثال بعد النشر: "https://family-expenses-sync.<account>.workers.dev"
+  syncUrl: "https://family-expenses-sync.3aautomation-co.workers.dev",
+  // السيرفر المحلي (Python) — اختياري برضه.
+  apiBase: "",
+};
