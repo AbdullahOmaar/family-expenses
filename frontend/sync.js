@@ -96,17 +96,29 @@
           type: o.kind,
           title: o.name,
           entity: o.entity,
-          amount: o.monthly !== undefined ? o.monthly : o.round,
+          // المبلغ بيختلف حسب النوع: قسط monthly، جمعية round، دين/فاتورة amount
+          amount: o.monthly !== undefined ? o.monthly : (o.round !== undefined ? o.round : o.amount),
           paid_count: o.paid,
           total_count: o.total,
           progress: o.progress,
           status: OBLIGATION_STATUS[o.status] || "active",
           icon: o.icon,
           details: o.details,
+          due_date: o.due,
+          rolled_over: o.rolledOver,
+          renewals: o.renewals,
+          // الدائن وعلامة «خاص» والملاحظات — حقول لازم تعدّي زي ما هي،
+          // وإلا دين خاص بيوصل جهاز تاني من غير علامة خصوصية.
+          to_whom: o.toWhom,
+          private: o.private === true,
+          repay: o.repay,
+          notes: o.notes,
+          // نسخة كاملة من الصف كضمان: أي حقل جديد بيعدّي من غير ما نعدّل الماب
+          payload: o,
         })),
       id: (row) => row.id,
       apply: (st, row) => {
-        upsert(st, "obligations", {
+        const mapped = {
           id: row.id,
           kind: row.type,
           name: row.title,
@@ -117,8 +129,19 @@
           progress: row.progress,
           status: OBLIGATION_STATUS_BACK[row.status] || row.status,
           icon: row.icon,
+          details: row.details,
           due: row.due_date,
-        });
+          rolledOver: row.rolled_over,
+          renewals: row.renewals || [],
+          toWhom: row.to_whom,
+          private: row.private === true,
+          repay: row.repay,
+        };
+        const base = row.payload && typeof row.payload === "object" ? row.payload : null;
+        const merged = base ? Object.assign(mapped, base) : mapped;
+        // monthly مش حقل صحيح لغير الأقساط/المدرسة — ما نضيفهوش من عمود المبلغ
+        if (base && !("monthly" in base) && row.type !== "installment" && row.type !== "school") delete merged.monthly;
+        upsert(st, "obligations", merged);
       },
     },
 
