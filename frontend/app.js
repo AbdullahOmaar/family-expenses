@@ -78,8 +78,10 @@ function dueLine(o, today) {
   if (o.status === "paid") return o.due === "مدفوع" || o.due === "مدفوعة" ? o.due : "اتدفع";
   if (o.status === "skipped") return "متخطَّى هذا الشهر — يستأنف الشهر التالي";
   if (Store.isOverdue(o, today)) return `اتأخر ${Store.overdueDays(o, today)} يوم`;
-  if (o.due.startsWith("يتجدد")) return o.due;
-  return "ميعاده " + o.due;
+  const due = o.due ? String(o.due) : "";
+  if (!due) return "من غير تاريخ استحقاق";
+  if (due.startsWith("يتجدد")) return due;
+  return "ميعاده " + due;
 }
 // سطر الترحيل (P2-14): المبلغ المرحَّل من الشهر الماضي كمستحق إضافي.
 function rolloverLine(o) {
@@ -2489,17 +2491,58 @@ function renderOnboarding() {
   ${stepBody}`;
 }
 
+// نص حالة المزامنة بين الأجهزة (بيتعرض في الإعدادات)
+// ساعة بصيغة ١٢ ساعة بأرقام لاتيني (مثال: 7:05 م) — بدل toLocaleTimeString اللي بتطلع ١٩:٠٧ م
+function fmtClock(value) {
+  const d = value instanceof Date ? value : new Date(value);
+  if (isNaN(d.getTime())) return "";
+  const h24 = d.getHours();
+  const h = h24 % 12 || 12;
+  const m = String(d.getMinutes()).padStart(2, "0");
+  return h + ":" + m + " " + (h24 < 12 ? "ص" : "م");
+}
+
+function crossSyncText() {
+  if (typeof CloudSync === "undefined") return "طبقة المزامنة بين الأجهزة مش محمّلة.";
+  const st = CloudSync.status;
+  if (!CloudSync.signedIn()) return "الجهاز ده مش موصول — كل حاجة محلية لحد ما توصل الجهاز بكود العيلة.";
+  const parts = ["موصول"];
+  if (st.lastSync) parts.push("آخر مزامنة: " + fmtClock(st.lastSync));
+  if (st.pending) parts.push(`${st.pending} تغيير مستني النت`);
+  if (st.conflicts) parts.push(`${st.conflicts} تعارض اتحل لصالح الأحدث`);
+  if (st.lastError) parts.push("آخر خطأ: " + st.lastError);
+  return parts.join(" • ");
+}
+
 function renderSettings() {
   const s = Store.settings();
   return `
   <header class="app-header">
     <button class="icon-btn" data-go="home" type="button" aria-label="رجوع للرئيسية">${icon("back")}</button>
-    <div class="title-block"><h1>الإعدادات</h1><div class="sub">راتبك، عملتك، حدود التنبيه، النسخ</div></div>
+    <div class="title-block"><h1>الإعدادات</h1><div class="sub">راتبك، عملتك، حدود التنبيه، والنسخ الاحتياطي</div></div>
   </header>
 
   <p class="due">كل حاجة بتتحفظ في الجهاز فورًا، وبتتزامن مع سيرفر العيلة لما تتصل؛ العملة تسمية فقط بلا تحويل؛ اللغة عربي فقط في v1؛ يوم القبض يُخزَّن ويُعرض فقط — دورة الشهر تقويمية.</p>
 
-  <div class="section-title"><h2>المزامنة مع السيرفر</h2></div>
+  <div class="section-title"><h2>المزامنة بين الأجهزة</h2></div>
+  <div class="card form-card" id="crossSyncCard">
+    <p class="due">نفس كود العيلة والـPIN على أي جهاز = نفس البيانات. أي تعديل وانت أوفلاين بيتسجل هنا وبيتزامن أول ما النت يرجع؛ ولو جهازين عدّلوا نفس الحاجة، الأحدث بيكسب والتاني بياخد نسخة السيرفر.</p>
+    <div class="form-row">
+      <label>كود العيلة
+        <input class="field-input" id="syncCode" type="text" autocomplete="off" placeholder="مثال: عيلة-عبدو-2026">
+      </label>
+      <label>PIN المزامنة
+        <input class="field-input" id="syncPin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="٤ أرقام أو أكتر">
+      </label>
+    </div>
+    <div class="btn-row wrap">
+      <button class="btn" id="syncConnectBtn" type="button">${typeof CloudSync !== "undefined" && CloudSync.signedIn() ? "مزامنة الآن" : "توصيل الجهاز"}</button>
+      ${typeof CloudSync !== "undefined" && CloudSync.signedIn() ? `<button class="btn secondary" id="syncOutBtn" type="button">فصل الجهاز</button>` : ""}
+    </div>
+    <p class="due" id="syncState" role="status" aria-live="polite">${crossSyncText()}</p>
+  </div>
+
+  <div class="section-title"><h2>المزامنة مع السيرفر المحلي</h2></div>
   <div class="card form-card" id="cloudCard">
     <p class="due" id="cloudStatus" role="status" aria-live="polite">${typeof Cloud !== "undefined" ? Cloud.statusText() : "طبقة المزامنة مش محمّلة."}</p>
     <div class="form-row">
@@ -2580,8 +2623,7 @@ function renderSettings() {
   <div class="section-title"><h2>واتساب</h2></div>
   <div class="card form-card">
     <p class="due">رقم الواتساب الافتراضي هو رقم الأب نفسه — التذكير يفتح wa.me لرقمه بنص جاهز. ورابط مجموعة العائلة اختياري (يغيّر المستلم — والنص يُنسخ والصقه في المجموعة لأن رابط الدعوة لا يحمل نصاً جاهزاً).</p>
-    <div class="form-row">
-      <label>رقم الواتساب (الأب)
+    <div class="form-row">      <label>رقم الواتساب (الأب)
         <input class="field-input" type="tel" id="setWaNumber" value="${esc(s.whatsappNumber || "")}" placeholder="مثال: 01xxxxxxxxx">
       </label>
       <label>رابط مجموعة العائلة (اختياري)
@@ -3337,6 +3379,48 @@ function bindScreenEvents(route) {
       if (!ok) { toast("اكتب راتبك الأول"); return; }
       toast("أهلاً بيك — اللوحة دلوقتي بأرقامك");
       showScreen("home");
+    });
+  }
+
+  if (route === "settings" && typeof CloudSync !== "undefined") {
+    const syncBtn = $("#syncConnectBtn");
+    if (syncBtn) syncBtn.addEventListener("click", async () => {
+      const codeEl = $("#syncCode");
+      const pinEl = $("#syncPin");
+      const code = codeEl ? codeEl.value.trim() : "";
+      const pin = pinEl ? pinEl.value.trim() : "";
+      if (!CloudSync.signedIn() && (!code || !pin)) {
+        toast("اكتب كود العيلة والـPIN — أو نفس الكود اللي على الجهاز التاني");
+        return;
+      }
+      try {
+        if (!CloudSync.signedIn()) {
+          await CloudSync.signIn(code, pin);
+          const res = await CloudSync.connect(Store, Sync);
+          toast(`الجهاز اتوصل — اترفع ${res.accepted} صف${res.rejected ? ` و${res.rejected} تعارض اتحل` : ""}`);
+        } else {
+          await CloudSync.syncNow(Store, Sync);
+          toast("اتزامن");
+        }
+      } catch (e) {
+        toast("فشل التوصيل: " + (e && e.message ? e.message : e));
+      }
+      showScreen("settings");
+      // الحالة بتتقرأ من signedIn() بعد العملية — مش من قيمة مخزّنة وقت الرسم
+      const stEl = $("#syncState");
+      if (stEl) stEl.textContent = crossSyncText();
+      const noteEl = document.getElementById("demo-note");
+      if (noteEl && CloudSync.signedIn()) {
+        noteEl.textContent = "المزامنة بين الأجهزة شغالة على الجهاز ده. البيانات بتتزامن أول ما النت يرجع، وبتتحفظ على الجهاز طول الوقت.";
+      }
+    });
+    const outBtn = $("#syncOutBtn");
+    if (outBtn) outBtn.addEventListener("click", () => {
+      CloudSync.signOut();
+      toast("الجهاز اتفصل — البيانات المحلية زي ما هي");
+      showScreen("settings");
+      const stEl = $("#syncState");
+      if (stEl) stEl.textContent = crossSyncText();
     });
   }
 
@@ -4125,6 +4209,18 @@ if (typeof window !== "undefined" && window.document) setInterval(checkInactivit
 showScreen(currentRoute());
 // إشعار متصفح واحد عند الفتح (P2-19): التزامات متأخرة + إذن ممنوح — بلا مؤقت.
 notifyOverdueOnOpen(new Date());
+
+/* ---------- المزامنة بين الأجهزة (سحابة — لو cloud-sync.js محمّل) ---------- */
+if (typeof CloudSync !== "undefined" && typeof Sync !== "undefined") {
+  try {
+    CloudSync.start(Store, Sync);
+    // سطر التوضيح في الشل بيتغير لما الجهاز يبقى موصول بالمزامنة
+    if (CloudSync.signedIn()) {
+      const note = document.getElementById("demo-note");
+      if (note) note.textContent = "المزامنة بين الأجهزة شغالة على الجهاز ده. البيانات بتتزامن أول ما النت يرجع، وبتتحفظ على الجهاز طول الوقت.";
+    }
+  } catch (e) {}
+}
 
 /* ---------- المزامنة مع السيرفر (اختيارية — لو cloud.js محمّل) ---------- */
 if (typeof Cloud !== "undefined") {
