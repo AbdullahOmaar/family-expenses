@@ -14,7 +14,7 @@ rm -rf dist
 mkdir -p dist/frontend
 
 cp index.html dist/index.html
-for f in styles.css data.js store.js api.js sync.js cloud.js config.js app.js; do
+for f in styles.css data.js store.js api.js sync.js cloud.js cloud-sync.js config.js app.js; do
   cp "frontend/$f" "dist/frontend/$f"
 done
 
