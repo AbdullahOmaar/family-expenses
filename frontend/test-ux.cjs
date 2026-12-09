@@ -385,6 +385,18 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     w.eval('manageOnlyOverdue = false');
     showScreen("manage");
 
+    // ---------- ١٠) اتجاه آخر ٦ شهور في التقرير ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.addExpense(100, "بيت", "2026-12-02", {});
+    Store.addExpense(50, "بيت", "2026-11-02", {});
+    const tr = Store.expenseMonthlyTrend(6, new Date("2026-12-15T00:00:00"));
+    check("اتجاه ٦ شهور: ٦ نقاط والأقدم أولاً", tr.length === 6 && tr[5].month === "2026-12" && tr[0].month === "2026-07", JSON.stringify(tr.map((x) => x.month)));
+    check("اتجاه: إجمالي الشهر الحالي واللي فات صح", tr[5].total === 100 && tr[4].total === 50, JSON.stringify(tr.map((x) => x.total)));
+    w.location.hash = "#/report";
+    showScreen("report");
+    check("التقرير فيه رسم اتجاه ٦ شهور", d.getElementById("screen-report").textContent.includes("اتجاه آخر ٦ شهور"), "مفيش");
+
     // ---------- التقرير ----------
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));

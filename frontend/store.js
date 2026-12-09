@@ -1721,6 +1721,20 @@ const Store = {
     return { count: rows.length, total: rows.reduce((a, e) => a + (Number(e.amount) || 0), 0) };
   },
 
+  // اتجاه المصاريف لآخر N شهر (الأقدم أولاً) — رسم بسيط في التقرير.
+  expenseMonthlyTrend(count, today) {
+    const n = Math.max(1, Math.floor(count || 6));
+    const t = today || new Date();
+    const out = [];
+    for (let i = n - 1; i >= 0; i--) {
+      const d = new Date(t.getFullYear(), t.getMonth() - i, 1);
+      const key = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+      const rows = this.filterExpenses({ month: key });
+      out.push({ month: key, total: rows.reduce((a, e) => a + (Number(e.amount) || 0), 0), count: rows.length });
+    }
+    return out;
+  },
+
   // مفتاح الشهر اللي قبل شهر معيّن ("YYYY-MM") — للمقارنة في سجل المصاريف.
   previousMonthKey(m) {
     const parts = String(m || "").split("-");

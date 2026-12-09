@@ -72,6 +72,25 @@ function statusChip(o, today) {
   if (o.status === "paid") return "";
   if (o.status === "skipped") return `<span class="chip">متخطَّى</span>`;
   if (Store.isOverdue(o, today)) return `<span class="chip coral">متأخر</span>`;
+  const trend = Store.expenseMonthlyTrend(6);
+  const trendMax = Math.max.apply(null, trend.map((t) => t.total).concat([1]));
+  const trendHtml = `<div class="section-title"><h2>اتجاه آخر ٦ شهور</h2><span class="chip">مصاريف مسجلة</span></div>
+  <div class="card">
+    <div style="display:flex;align-items:flex-end;gap:6px;height:140px;padding:8px 2px 0">
+      ${trend.map((t) => {
+        const h = t.total ? Math.max(6, Math.round((t.total / trendMax) * 100)) : 3;
+        const isCur = t.month === monthKey(new Date());
+        const nm = AR_MONTH_NAMES[Number(String(t.month).split("-")[1]) - 1] || t.month;
+        return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px">
+          <div class="num" style="font-size:11px">${t.total ? fmt(t.total) : "—"}</div>
+          <div style="width:100%;max-width:30px;height:${h}px;border-radius:8px 8px 0 0;background:${isCur ? "var(--brand, #4B7BAF)" : "var(--card-border, #d9e2ef)"}"></div>
+          <div class="due" style="font-size:11px;text-align:center">${esc(nm)}</div>
+        </div>`;
+      }).join("")}
+    </div>
+    <p class="due" style="margin-top:8px">آخر ٦ شهور من المصاريف المسجلة على الجهاز — والشهر الحالي باللون الغامق.</p>
+  </div>`;
+
   return `<span class="chip">متبقي</span>`;
 }
 function dueLine(o, today) {
@@ -1834,6 +1853,25 @@ function renderReport() {
       <div class="end"><div class="amount num">${fmt(i.amount)}</div></div>
     </div>`).join("");
 
+  const trend = Store.expenseMonthlyTrend(6);
+  const trendMax = Math.max.apply(null, trend.map((t) => t.total).concat([1]));
+  const trendHtml = `<div class="section-title"><h2>اتجاه آخر ٦ شهور</h2><span class="chip">مصاريف مسجلة</span></div>
+  <div class="card">
+    <div style="display:flex;align-items:flex-end;gap:6px;height:140px;padding:8px 2px 0">
+      ${trend.map((t) => {
+        const h = t.total ? Math.max(6, Math.round((t.total / trendMax) * 100)) : 3;
+        const isCur = t.month === monthKey(new Date());
+        const nm = AR_MONTH_NAMES[Number(String(t.month).split("-")[1]) - 1] || t.month;
+        return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px">
+          <div class="num" style="font-size:11px">${t.total ? fmt(t.total) : "—"}</div>
+          <div style="width:100%;max-width:30px;height:${h}px;border-radius:8px 8px 0 0;background:${isCur ? "var(--brand, #4B7BAF)" : "var(--card-border, #d9e2ef)"}"></div>
+          <div class="due" style="font-size:11px;text-align:center">${esc(nm)}</div>
+        </div>`;
+      }).join("")}
+    </div>
+    <p class="due" style="margin-top:8px">آخر ٦ شهور من المصاريف المسجلة على الجهاز — والشهر الحالي باللون الغامق.</p>
+  </div>`;
+
   return `
   <div class="print-head">
     <div class="print-head-title">تقرير مصاريف العيلة والفواتير</div>
@@ -1854,6 +1892,10 @@ function renderReport() {
   </div>
 
   ${renderServerReport()}
+
+  ${trendHtml}
+
+  ${trendHtml}
 
   <div class="section-title"><h2>أكبر 3 بنود</h2></div>
   <div class="card" style="padding-top:6px;padding-bottom:6px">${top}</div>
