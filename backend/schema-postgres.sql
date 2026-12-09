@@ -58,9 +58,22 @@ CREATE TABLE family_settings (
   whatsapp_group TEXT,
   kids_envelope_weekly INTEGER,
   last_wallet_id TEXT REFERENCES wallets(id),
+  permissions JSONB, -- مصفوفة صلاحيات التعديل (0039)
   pin_hash TEXT,
   pin_failures INTEGER,
   pin_locked_until TIMESTAMP
+);
+
+-- سجل التغييرات (0039)
+CREATE TABLE change_log (
+  id TEXT PRIMARY KEY,
+  family_id TEXT REFERENCES families(id),
+  at TEXT,
+  member_id TEXT,
+  member_name TEXT,
+  role TEXT,
+  area TEXT,
+  text TEXT
 );
 
 CREATE TABLE users (

@@ -50,7 +50,7 @@ const E = Sync.ENTITIES;
 
 // ---------- 1) الجداول الأساسية ----------
 console.log("== الجداول الأساسية ==");
-check("عدد الجداول = SYNC_TABLES", Object.keys(E).length, 24);
+check("عدد الجداول = SYNC_TABLES", Object.keys(E).length, 25);
 
 const fridgeRow = E.obligations.rows(fresh()).find((r) => r.id === "fridge");
 check("obligation → type", fridgeRow.type, "installment");
@@ -273,6 +273,45 @@ globalThis.navigator.onLine = false;
   } catch (e) {}
   check("التوكن اتمسح بعد 401", Api.token, null);
   check("authLost اتبلّغ", lost, "session_expired");
+
+// ---------- ٢٥) مزامنة الصلاحيات وسجل التغييرات (0039) ----------
+console.log("== الصلاحيات وسجل التغييرات ==");
+{
+  const st = fresh();
+  st.permissions = {
+    father: { bills: true, budgets: true, goals: true, settings: true },
+    mother: { bills: true, budgets: true, goals: true, settings: false },
+    kids: { bills: false, budgets: false, goals: false, settings: false }
+  };
+  st.changeLog = [{ id: "chg-x", at: "2026-12-09T10:00:00.000Z", memberId: "mother", memberName: "أم كريم", role: "mother", area: "budgets", text: "حد ميزانية أكل وشرب: 4000" }];
+
+  const row = E.family_settings.rows(st)[0];
+  check("صف العيلة بيشيل مصفوفة الصلاحيات", row.permissions.mother.budgets, true);
+
+  const a = fresh();
+  E.family_settings.apply(a, row);
+  check("تطبيق صف السيرفر بيرجّع المصفوفة", a.permissions.mother.budgets, true);
+
+  const b = fresh();
+  E.family_settings.apply(b, { salary: 25000, reserved: 0, weekly_base: 2400 });
+  check("صف قديم بلا مصفوفة مايمسحش المحلي", b.permissions, undefined);
+
+  check("جدول سجل التغييرات موجود", typeof E.change_log, "object");
+  const logRows = E.change_log.rows(st);
+  check("عدد صفوف السجل", logRows.length, 1);
+  check("سجل → اسم الفرد", logRows[0].member_name, "أم كريم");
+  check("سجل → القسم", logRows[0].area, "budgets");
+
+  const c = fresh();
+  c.changeLog = [];
+  E.change_log.apply(c, logRows[0]);
+  check("تطبيق صف السجل بيضيفه محليًا", c.changeLog.length, 1);
+  check("نص التغيير وصل", c.changeLog[0].text.indexOf("4000") !== -1, true);
+  E.change_log.apply(c, Object.assign({}, logRows[0], { id: "chg-y", at: "2026-12-09T11:00:00.000Z", text: "أحدث" }));
+  check("الأحدث بيتحط الأول", c.changeLog[0].id, "chg-y");
+  E.change_log.apply(c, logRows[0]);
+  check("مفيش تكرار لنفس الصف", c.changeLog.filter((x) => x.id === "chg-x").length, 1);
+}
 
   console.log("");
   console.log("TEST SYNC: " + PASS + " passed, " + FAIL + " failed");

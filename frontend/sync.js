@@ -4,7 +4,7 @@
 // لتغيير مزامنة (sync/push) — لو مفيش اتصال بيتحفظ في outbox ويروح
 // لوحده أول ما الاتصال يرجع. القراءة من السيرفر بتحدّث Store.
 //
-// التغطية: ٢٤ جدول مزامنة (كل SYNC_TABLES) — ٦ مباشرة + ١٨ مشتقة:
+// التغطية: ٢٥ جدول مزامنة (كل SYNC_TABLES) — ٧ مباشرة + ١٨ مشتقة:
 //   family_settings, users, obligations, expenses, wallets, allowance_requests,
 //   budgets, goals, gold_prices, gold_holdings, gold_transactions,
 //   receivables, receivable_receipts, seasonal_plans, zakat, zakat_payments,
@@ -49,6 +49,9 @@
           language: st.language || (st.settings && st.settings.language),
           kids_envelope_weekly: st.kidsEnvelope ? st.kidsEnvelope.weekly : undefined,
           last_wallet_id: st.lastWalletId,
+          // مصفوفة الصلاحيات (0039): بتتزامن مع صف العيلة — السيرفر بيخزن
+          // الحقول الإضافية كما هي، فمفيش حاجة لعمود جديد في قاعدة البيانات.
+          permissions: st.permissions && typeof st.permissions === "object" ? st.permissions : undefined,
         },
       ],
       id: () => FAMILY_ID,
@@ -59,6 +62,41 @@
         if (row.kids_envelope_weekly !== undefined)
           st.kidsEnvelope = Object.assign({}, st.kidsEnvelope, { weekly: row.kids_envelope_weekly });
         st.lastWalletId = row.last_wallet_id;
+        // صف قديم من جهاز لسه ما حدّثش مش بيرجّع المصفوفة للافتراضي.
+        if (row.permissions && typeof row.permissions === "object") st.permissions = row.permissions;
+      },
+    },
+
+    // سجل التغييرات (0039): جدول مستقل — السيرفر بيقبل أي جدول ويخزنه JSON.
+    change_log: {
+      rows: (st) =>
+        arr(st.changeLog).slice(0, 50).map((c) => ({
+          id: c.id,
+          family_id: FAMILY_ID,
+          at: c.at,
+          member_id: c.memberId,
+          member_name: c.memberName,
+          role: c.role,
+          area: c.area,
+          text: c.text,
+        })),
+      id: (row) => row.id,
+      apply: (st, row) => {
+        if (!Array.isArray(st.changeLog)) st.changeLog = [];
+        const entry = {
+          id: row.id,
+          at: row.at,
+          memberId: row.member_id,
+          memberName: row.member_name,
+          role: row.role,
+          area: row.area,
+          text: row.text
+        };
+        const i = st.changeLog.findIndex((x) => x.id === row.id);
+        if (i >= 0) st.changeLog[i] = Object.assign({}, st.changeLog[i], entry);
+        else st.changeLog.push(entry);
+        st.changeLog.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+        if (st.changeLog.length > 50) st.changeLog = st.changeLog.slice(0, 50);
       },
     },
 
