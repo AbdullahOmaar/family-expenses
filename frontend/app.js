@@ -1897,6 +1897,18 @@ function renderExpenses() {
   const totals = Store.expenseTotals(list);
   const byCat = Store.expenseCategoryTotals(list);
   const byOwner = canSeeAll ? Store.expenseOwnerTotals(list) : [];
+  // سطر الميزانية: بيقارن صرف الشهر كله للتصنيف بحد الميزانية (مش الصفوف المفلترة).
+  const monthByCat = expMonth ? Store.expenseCategoryTotals(Store.filterExpenses({ month: expMonth })) : [];
+  const budgetLine = (cat) => {
+    if (!expMonth) return "";
+    const limit = Store.budgetFor(cat);
+    if (!limit) return "";
+    const row = monthByCat.find((x) => x.category === cat);
+    const spent = row ? row.total : 0;
+    const pct = Math.round((spent / limit) * 100);
+    const over = spent > limit;
+    return `<div class="due"${over ? ' style="color:var(--coral-ink);font-weight:700"' : ""}>الشهر: ${fmt(spent)} من حد ${fmt(limit)} — ${pct}%${over ? " (تجاوز)" : ""}</div>`;
+  };
   // مقارنة بالشهر اللي فات — بنفس الفلاتر عشان المقارنة تبقى عادلة.
   const prevMonth = expMonth ? Store.previousMonthKey(expMonth) : "";
   const prevTotal = prevMonth
@@ -1978,7 +1990,7 @@ function renderExpenses() {
     <div class="btn-row"><button class="btn secondary" id="expCsvBtn" type="button">تصدير المعروض CSV</button></div>
   </div>
   ${byCat.length ? `<div class="section-title"><h2>حسب التصنيف</h2><span class="chip">${byCat.length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${byCat.map((c) => `<div class="list-row"><span class="icon-tile">${icon("chart")}</span><div class="grow"><div class="name">${esc(c.category)}</div><div class="due">${c.count} مصروف</div></div><div class="end"><div class="amount num">${fmt(c.total)}</div></div></div>`).join("")}</div>` : ""}
+  <div class="card" style="padding-top:6px;padding-bottom:6px">${byCat.map((c) => `<div class="list-row"><span class="icon-tile">${icon("chart")}</span><div class="grow"><div class="name">${esc(c.category)}</div><div class="due">${c.count} مصروف</div>${budgetLine(c.category)}</div><div class="end"><div class="amount num">${fmt(c.total)}</div></div></div>`).join("")}</div>` : ""}
   ${byOwner.length ? `<div class="section-title"><h2>حسب الفرد</h2><span class="chip">${byOwner.length}</span></div>
   <div class="card" style="padding-top:6px;padding-bottom:6px">${byOwner.map((m) => `<div class="list-row"><span class="icon-tile">${icon("users")}</span><div class="grow"><div class="name">${esc(m.name)}</div><div class="due">${m.count} مصروف</div></div><div class="end"><div class="amount num">${fmt(m.total)}</div></div></div>`).join("")}</div>` : ""}
   <div class="section-title"><h2>المصاريف</h2><a class="chip" href="#/add">+ إضافة مصروف</a></div>

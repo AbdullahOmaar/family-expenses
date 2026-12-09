@@ -303,6 +303,21 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("الأم ما تشوفش «حسب الفرد»", !d.getElementById("screen-expenses").textContent.includes("حسب الفرد"), "ظاهر");
     Store.setMember("father");
     showScreen("expenses");
+    // ميزانية التصنيف جوّه السجل (صرف الشهر كله ضد الحد)
+    const homeSpent = Store.filterExpenses({ month: "2026-12" }).filter((e) => e.category === "بيت").reduce((a, e) => a + e.amount, 0);
+    Store.setBudget("بيت", 200);
+    showScreen("expenses");
+    check("سطر الميزانية ظاهر للتصنيف اللي له حد", d.getElementById("screen-expenses").textContent.includes("من حد 200"), "مفيش");
+    check("نسبة الميزانية صح", d.getElementById("screen-expenses").textContent.includes(Math.round((homeSpent / 200) * 100) + "%"), "مفيش");
+    Store.setBudget("بيت", 50);
+    showScreen("expenses");
+    check("التجاوز بيظهر بوضوح", d.getElementById("screen-expenses").textContent.includes("(تجاوز)"), "مفيش");
+    const nBefore = (d.getElementById("screen-expenses").textContent.match(/من حد/g) || []).length;
+    Store.setBudget("بيت", 0);
+    showScreen("expenses");
+    const nAfter = (d.getElementById("screen-expenses").textContent.match(/من حد/g) || []).length;
+    check("مسح الحد بيشيل سطر الميزانية", nAfter === nBefore - 1, nBefore + " → " + nAfter);
+
     const csv = w.eval("expensesCSV")(Store.filterExpenses({ month: "2026-12" }));
     const csvLines = csv.trim().split("\n");
     check("CSV: سطر عناوين + سطر لكل مصروف", csvLines.length === Store.filterExpenses({ month: "2026-12" }).length + 1, String(csvLines.length));
