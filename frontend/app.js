@@ -1994,6 +1994,26 @@ function renderExpenses() {
     const nm = AR_MONTH_NAMES[Number(parts[1]) - 1];
     return (nm || m) + " " + (parts[0] || "");
   };
+  // مقارنة كل تصنيف بالشهر اللي فات — بتظهر بس لما يكون فيه شهر محدد.
+  // بنضم تصنيفات الشهر اللي فات اللي مافيهاش صرف الشهر ده عشان الانخفاض يبان.
+  const prevByCat = prevMonth
+    ? Store.expenseCategoryTotals(Store.filterExpenses({ month: prevMonth, q: expQuery, category: expCatFilter, walletId: expWalletFilter, owner: expOwnerFilter }))
+    : [];
+  const catRows = byCat.slice();
+  prevByCat.forEach((p2) => {
+    if (!catRows.some((c) => c.category === p2.category)) catRows.push({ category: p2.category, total: 0, count: 0 });
+  });
+  const catDelta = (cat) => {
+    if (!prevMonth) return "";
+    const cur = (byCat.find((c) => c.category === cat) || {}).total || 0;
+    const prev = (prevByCat.find((c) => c.category === cat) || {}).total || 0;
+    if (!prev) return cur ? `<div class="due">جديد الشهر ده</div>` : "";
+    const pct = Math.round(((cur - prev) / prev) * 100);
+    if (pct === 0) return `<div class="due">زي ${monthLabel(prevMonth)} بالظبط</div>`;
+    const up = pct > 0;
+    return `<div class="due" style="color:${up ? "var(--coral-ink)" : "var(--mint-ink)"};font-weight:700">${up ? "▲" : "▼"} ${Math.abs(pct)}% عن ${monthLabel(prevMonth)}</div>`;
+  };
+
   const row = (e) => {
     const w = Store.walletById(e.walletId);
     const owner = Store.memberById(e.owner || "father");
@@ -2059,8 +2079,8 @@ function renderExpenses() {
       </label></div>` : ""}
     <div class="btn-row"><button class="btn secondary" id="expCsvBtn" type="button">تصدير المعروض CSV</button></div>
   </div>
-  ${byCat.length ? `<div class="section-title"><h2>حسب التصنيف</h2><span class="chip">${byCat.length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${byCat.map((c) => `<div class="list-row"><span class="icon-tile">${icon("chart")}</span><div class="grow"><div class="name">${esc(c.category)}</div><div class="due">${c.count} مصروف</div>${budgetLine(c.category)}</div><div class="end"><div class="amount num">${fmt(c.total)}</div></div></div>`).join("")}</div>` : ""}
+  ${catRows.length ? `<div class="section-title"><h2>حسب التصنيف</h2><span class="chip">${catRows.length}</span></div>
+  <div class="card" style="padding-top:6px;padding-bottom:6px">${catRows.map((c) => `<div class="list-row"><span class="icon-tile">${icon("chart")}</span><div class="grow"><div class="name">${esc(c.category)}</div><div class="due">${c.count} مصروف</div>${catDelta(c.category)}${budgetLine(c.category)}</div><div class="end"><div class="amount num">${fmt(c.total)}</div></div></div>`).join("")}</div>` : ""}
   ${byOwner.length ? `<div class="section-title"><h2>حسب الفرد</h2><span class="chip">${byOwner.length}</span></div>
   <div class="card" style="padding-top:6px;padding-bottom:6px">${byOwner.map((m) => `<div class="list-row"><span class="icon-tile">${icon("users")}</span><div class="grow"><div class="name">${esc(m.name)}</div><div class="due">${m.count} مصروف</div></div><div class="end"><div class="amount num">${fmt(m.total)}</div></div></div>`).join("")}</div>` : ""}
   <div class="section-title"><h2>المصاريف</h2><a class="chip" href="#/add">+ إضافة مصروف</a></div>

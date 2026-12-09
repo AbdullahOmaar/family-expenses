@@ -443,6 +443,19 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("اللافتة بتختفي بعد رفع التغييرات", banner.hidden === true, banner.textContent);
     w.eval("CloudSync.signedIn = function () { return false; }");
 
+    // ---------- ١٤) مقارنة كل تصنيف بالشهر اللي فات ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.addExpense(300, "ترفيه", "2026-11-10", {});
+    Store.addExpense(600, "ترفيه", "2026-12-05", {});
+    Store.addExpense(200, "مواصلات", "2026-11-12", {});
+    w.eval("expMonth = '2026-12'");
+    showScreen("expenses");
+    const expTxt = d.getElementById("screen-expenses").textContent;
+    check("مقارنة التصنيف بالشهر اللي فات ظاهرة", expTxt.includes("عن نوفمبر 2026"), "مفيش مقارنة");
+    check("الزيادة ١٠٠٪ بتتحسب صح", expTxt.includes("▲ 100%"), "مفيش ▲ 100%");
+    check("التصنيف اللي وقف ببان انخفاضه", expTxt.includes("▼ 100%") && expTxt.includes("مواصلات"), "مفيش انخفاض");
+
     // ---------- التقرير ----------
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
