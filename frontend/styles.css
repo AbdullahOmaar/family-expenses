@@ -895,3 +895,6 @@ a.btn[aria-disabled="true"] { pointer-events: none; }
 html[data-theme="dark"] .perm-chip { background: var(--surface-2); border-color: var(--border-strong); color: var(--ink); }
 html[data-theme="dark"] .perm-chip.on { background: var(--mint); border-color: transparent; color: var(--mint-ink); }
 html[data-theme="dark"] .perm-lock { background: var(--surface-2); border-color: var(--border-strong); }
+
+/* ---------- فلتر سجل التغييرات (0037) ---------- */
+.chg-chip { flex: 0 0 auto; min-width: 78px; padding: 6px 10px; font-size: 13px; }

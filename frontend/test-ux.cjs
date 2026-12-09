@@ -1016,6 +1016,32 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("التغيير معروض باسم صاحبه", rolesLogTxt.indexOf("أبو كريم") !== -1, "مفيش اسم");
     Store.reset();
 
+    // ---------- ٣٣) فلتر سجل التغييرات (0037) ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.addExpense(300, "ترفيه", "2026-12-07", {});
+    Store.setBudget("ترفيه", 800);
+    Store.addGoal({ name: "عمرة", target: 50000 });
+    w.eval("changeLogFilter = 'all'");
+    w.location.hash = "#/roles";
+    showScreen("roles");
+    check("فلتر السجل ظاهر بأربع+ أقسام", d.querySelectorAll("#screen-roles [data-chg-filter]").length === 6, String(d.querySelectorAll("#screen-roles [data-chg-filter]").length));
+    check("الكل بيوري كل التغييرات", d.getElementById("screen-roles").textContent.indexOf("حد ميزانية") !== -1 && d.getElementById("screen-roles").textContent.indexOf("هدف جديد") !== -1, "ناقص");
+    d.querySelector('#screen-roles [data-chg-filter="budgets"]').click();
+    const budgetOnly = d.getElementById("screen-roles").textContent;
+    check("فلتر الميزانيات بيوري الميزانية بس", budgetOnly.indexOf("حد ميزانية") !== -1 && budgetOnly.indexOf("هدف جديد") === -1, "الفلتر مش شغال");
+    check("الزرار النشط بيتحدد", (d.querySelector('#screen-roles [data-chg-filter="budgets"]') || {}).getAttribute("aria-pressed") === "true", "مش محدد");
+    d.querySelector('#screen-roles [data-chg-filter="goals"]').click();
+    const goalsOnly = d.getElementById("screen-roles").textContent;
+    check("فلتر الأهداف بيوري الهدف بس", goalsOnly.indexOf("هدف جديد") !== -1 && goalsOnly.indexOf("حد ميزانية") === -1, "الفلتر مش شغال");
+    w.eval("changeLogFilter = 'settings'");
+    showScreen("roles");
+    check("فلتر فاضي بيشرح نفسه", d.getElementById("screen-roles").textContent.indexOf("مفيش تغييرات في «صلاحيات»") !== -1, d.getElementById("screen-roles").textContent.slice(0, 80));
+    w.eval("changeLogFilter = 'all'");
+    showScreen("roles");
+    check("رجوع للكل بيرجّع الصفوف", d.getElementById("screen-roles").textContent.indexOf("هدف جديد") !== -1, "الصفوف مرجعتش");
+    Store.reset();
+
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
     if (fails.length > 40) console.log(`  … و${fails.length - 40} كمان`);

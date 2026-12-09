@@ -2495,6 +2495,17 @@ function renderExpenses() {
   ${expUndo ? `<div class="card form-card"><div class="list-row"><div class="grow"><div class="name">اتحذف مصروف ${esc(expUndo.category)} — ${fmt(expUndo.amount)} ${curLabel()}</div><div class="due">تقدر ترجّعه قبل ما تسيب الشاشة</div></div><div class="end"><button class="btn small" id="expUndoBtn" type="button">تراجع</button></div></div></div>` : ""}`;
 }
 
+// فلتر سجل التغييرات (0037) — الحالة على مستوى الشاشة، مش محفوظة.
+let changeLogFilter = "all";
+const CHANGE_LOG_AREAS = [
+  { id: "all", label: "الكل" },
+  { id: "expenses", label: "مصروفات" },
+  { id: "bills", label: "فواتير" },
+  { id: "budgets", label: "ميزانيات" },
+  { id: "goals", label: "أهداف" },
+  { id: "settings", label: "صلاحيات" }
+];
+
 // «قبل كام» بالعامية — الأرقام في .num عشان العربي/اللاتيني ما يتعكسوش.
 function changeWhen(iso) {
   const t = new Date(iso).getTime();
@@ -2553,12 +2564,20 @@ function renderRoles() {
     ${view.hiddenCount ? `<p class="due" style="margin-top:12px">مخفي عن هذا الدور: ${view.hiddenCount} التزام خاص بالأب.</p>` : ""}`;
   }
 
-  const changes = Store.recentChanges(5);
-  const logCard = changes.length
-    ? `<div class="section-title"><h2>آخر التغييرات</h2><span class="chip">${changes.length}</span></div>
-  <div class="card tight">${changes.map((c) => `<div class="list-row"><span class="icon-tile">${icon("clock")}</span><div class="grow"><div class="name">${esc(c.text)}</div><div class="due">${esc(c.memberName || "—")}${c.role ? ` • ${ROLE_LABELS[c.role] || ""}` : ""} • ${changeWhen(c.at)}</div></div></div>`).join("")}</div>`
+  const logAll = Store.changeLog();
+  const logShown = (changeLogFilter === "all" ? logAll : logAll.filter((c) => c.area === changeLogFilter)).slice(0, 8);
+  const filterChips = CHANGE_LOG_AREAS.map((f) => {
+    const n = f.id === "all" ? logAll.length : logAll.filter((c) => c.area === f.id).length;
+    return `<button class="role-btn chg-chip${changeLogFilter === f.id ? " active" : ""}" type="button" data-chg-filter="${f.id}" aria-pressed="${changeLogFilter === f.id}">${f.label}${n ? ` (${n})` : ""}</button>`;
+  }).join("");
+  const filterLabel = (CHANGE_LOG_AREAS.find((f) => f.id === changeLogFilter) || {}).label || "الكل";
+  const logCard = logShown.length
+    ? `<div class="section-title"><h2>آخر التغييرات</h2><span class="chip">${logShown.length}</span></div>
+  <div class="card tight" style="padding:10px 12px"><div class="btn-row wrap" role="group" aria-label="فلتر سجل التغييرات">${filterChips}</div></div>
+  <div class="card tight">${logShown.map((c) => `<div class="list-row"><span class="icon-tile">${icon("clock")}</span><div class="grow"><div class="name">${esc(c.text)}</div><div class="due">${esc(c.memberName || "—")}${c.role ? ` • ${ROLE_LABELS[c.role] || ""}` : ""} • ${changeWhen(c.at)}</div></div></div>`).join("")}</div>`
     : `<div class="section-title"><h2>آخر التغييرات</h2></div>
-  <div class="card"><p class="due empty-note">مفيش تغييرات مسجلة لسه — أي مصروف أو فاتورة أو ميزانية بتتسجل هنا باسم صاحبها.</p></div>`;
+  <div class="card tight" style="padding:10px 12px"><div class="btn-row wrap" role="group" aria-label="فلتر سجل التغييرات">${filterChips}</div></div>
+  <div class="card"><p class="due empty-note">${logAll.length ? `مفيش تغييرات في «${filterLabel}» — جرّب «الكل».` : "مفيش تغييرات مسجلة لسه — أي مصروف أو فاتورة أو ميزانية بتتسجل هنا باسم صاحبها."}</p></div>`;
 
   return `
   <header class="app-header">
@@ -4096,6 +4115,10 @@ function bindScreenEvents(route) {
   }
 
   if (route === "roles") {
+    $$("[data-chg-filter]").forEach((b) => b.addEventListener("click", () => {
+      changeLogFilter = b.dataset.chgFilter || "all";
+      showScreen("roles");
+    }));
     $$("[data-role]").forEach((b) => b.addEventListener("click", () => {
       const m = Store.members().find((x) => x.role === b.dataset.role);
       if (m) Store.setMember(m.id); else Store.setRole(b.dataset.role);
