@@ -502,6 +502,36 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     showScreen("report");
     check("زرار مشاركة ملخص الشهر موجود", !!d.getElementById("shareMonthBtn"), "مفيش زرار");
 
+    // ---------- ١٨) كارت حساب الدور في أدوار العائلة ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.addExpense(300, "ترفيه", "2026-12-04", { owner: "mother" });
+    w.location.hash = "#/roles";
+    showScreen("roles");
+    const roleBtn = d.querySelector('[data-role="mother"]');
+    check("أزرار الأدوار موجودة", !!roleBtn, "مفيش زرار");
+    w.eval("Store.state.role = 'mother'");
+    showScreen("roles");
+    const rolesTxt = d.getElementById("screen-roles").textContent;
+    check("كارت حساب الدور بيعرض مصاريف الفرد", rolesTxt.includes("حساب الدور") && rolesTxt.includes("أم كريم"), "مفيش كارت");
+    check("مصاريف الدور بتتحسب", rolesTxt.includes("300"), "المبلغ مش ظاهر");
+    w.eval("Store.state.role = 'father'");
+
+    // ---------- ١٩) فلاتر التذكيرات ومشاركة الأسبوع ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    w.location.hash = "#/reminders";
+    showScreen("reminders");
+    const remTxt = d.getElementById("screen-reminders").textContent;
+    check("التذكيرات فيها عدّاد متأخر والمعروض", remTxt.includes("متأخر:") && remTxt.includes("المعروض:"), "مفيش عدّاد");
+    check("زرار متأخر بس موجود", !!d.getElementById("remOverdueBtn"), "مفيش زرار");
+    w.eval("remOverdueOnly = true");
+    showScreen("reminders");
+    check("فلتر متأخر بس بيقلل المعروض", d.getElementById("screen-reminders").textContent.includes("متأخر بس ✓"), "الفلتر مش شغال");
+    w.eval("remOverdueOnly = false");
+    const wtext = w.eval("weekRemindersText(new Date())");
+    check("نص تذكيرات الأسبوع جاهز", typeof wtext === "string" && wtext.includes("تذكيرات الأسبوع"), String(wtext).slice(0, 30));
+
     // ---------- التقرير ----------
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));

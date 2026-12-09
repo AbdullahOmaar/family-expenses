@@ -749,6 +749,7 @@ let manageQuery = "";
 let manageKind = "";
 let manageOnlyOverdue = false;
 let manageSort = "keep"; // ترتيب صفوف الالتزامات: زي ما هي / الأكبر مبلغاً / الاسم
+let remOverdueOnly = false; // في التذكيرات: اعرض المتأخر بس
 let editSeaId = null;   // خطة موسمية في وضع التعديل
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
@@ -1674,6 +1675,15 @@ function openWaShare(text, kind, obligationId, obligationName) {
   return true;
 }
 
+// نص تذكيرات الأسبوع كله — للمشاركة مرة واحدة على واتساب
+function weekRemindersText(today) {
+  const t = today || new Date();
+  const week = Store.weekList(t);
+  if (!week.length) return `مفيش التزامات مستحقة في الأسبوع اللي بدأ ${fmtDay(t)} — كل حاجة متظبطة.`;
+  const lines = week.map((w) => `• ${w.ob.name}: ${fmt(Store.obligationAmount(w.ob))} ${curLabel()} — ${fmtDay(w.due)}${w.overdue ? ` (اتأخر ${w.overdueDays} يوم)` : ""}`);
+  return `تذكيرات الأسبوع (${fmtDay(t)}):\n${lines.join("\n")}`;
+}
+
 function renderReminders() {
   const today = new Date();
   const recRems = Store.receivableReminders(today);
@@ -1751,7 +1761,8 @@ function renderReminders() {
     </div>`;
   }).join("") : `<div class="card"><p class="due" style="padding:8px 4px">مفيش التزامات هذا الأسبوع — كل حاجة متظبطة.</p></div>`;
 
-  const all = Store.reminders(today);
+  const allRaw = Store.reminders(today);
+  const all = remOverdueOnly ? allRaw.filter((r) => r.overdue) : allRaw;
   const allRows = all.map((r) => `
     <article class="card rem-card">
       <div class="list-row" style="padding:0">
@@ -1792,6 +1803,16 @@ function renderReminders() {
 
   <p class="due" style="margin-bottom:12px">الدفع عبر سهل — رابط بس، بلا تعبئة مسبقة لبيانات الفاتورة وبلا تأكيد تلقائي: الدفع يتم خارج التطبيق، وبعد الرجوع سجّل «تم الدفع» بنفسك. التطبيق لا يعرف إن كنت دفعت فعلاً.</p>
   <p class="due" style="margin-bottom:12px">تظهر الإشعارات أثناء فتح التطبيق — بلا توصيل والمتصفح مغلق؛ وواتساب مشاركة/رابط عميق (لا إرسال تلقائي بلا سيرفر). <button class="btn small secondary" id="enableNotifBtn" type="button">تفعيل إشعارات المتصفح</button></p>
+
+  <div class="card form-card">
+    <div class="btn-row" style="margin:0">
+      <button class="btn ${remOverdueOnly ? "" : "secondary"}" id="remOverdueBtn" type="button">${remOverdueOnly ? "متأخر بس ✓" : "متأخر بس"}</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn secondary" id="remShareWeekBtn" type="button">مشاركة تذكيرات الأسبوع</button>
+    </div>
+    <p class="due">متأخر: ${allRaw.filter((r) => r.overdue).length} • في الأسبوع: ${Store.weekList(today).length} • المعروض: ${all.length}</p>
+  </div>
 
   <div class="section-title"><h2>اللي عليه الدور هذا الأسبوع</h2><span class="chip">${week.length}</span></div>
   <div class="card" style="padding-top:6px;padding-bottom:6px">${weekRows}</div>
@@ -2203,6 +2224,20 @@ function renderRoles() {
   const today = new Date();
   const btn = (r, label) => `<button class="role-btn ${role === r ? "active" : ""}" data-role="${r}" type="button" aria-pressed="${role === r}">${label}</button>`;
 
+  // كارت حساب الدور: مصاريف الفرد المرتبط بالدور هذا الشهر + آخر طلباته
+  const roleMember = Store.members().find((m) => m.role === view.role) || null;
+  const roleExp = roleMember
+    ? Store.expenseTotals(Store.filterExpenses({ month: monthKey(new Date()), owner: roleMember.id }))
+    : { count: 0, total: 0 };
+  const roleReqs = roleMember ? Store.requests().filter((r) => r.memberId === roleMember.id).slice(-3).reverse() : [];
+  const ROLE_REQ_LABELS = { pending: "معلَّق", approved: "موافَق", rejected: "مرفوض", cancelled: "ملغى" };
+  const roleCard = `<div class="section-title"><h2>حساب الدور</h2></div>
+  <div class="card">
+    <div class="list-row" style="padding:0"><span class="icon-tile">${icon("users")}</span><div class="grow"><div class="name">${esc(roleMember ? roleMember.name : view.label)}</div><div class="due">مصاريف ${currentMonthLabel(new Date())}: <span class="num">${fmt(roleExp.total)}</span> ${curLabel()} في ${roleExp.count} مصروف</div></div></div>
+    ${roleReqs.length
+      ? `<div class="section-title" style="margin-top:10px"><h2>آخر طلباته</h2><span class="chip">${roleReqs.length}</span></div>${roleReqs.map((r) => `<div class="list-row"><span class="icon-tile">${icon("bell")}</span><div class="grow"><div class="name">${fmt(r.amount)} ${curLabel()}</div><div class="due">${esc(r.reason)}</div></div><div class="end"><span class="chip">${ROLE_REQ_LABELS[r.status] || r.status}</span></div></div>`).join("")}`
+      : `<p class="due" style="margin-top:8px">مفيش طلبات مسجّلة للدور ده.</p>`}
+  </div>`;
   let body = "";
   if (view.role === "kids") {
     body = `<div class="card soft hero-remaining">
@@ -2239,6 +2274,7 @@ function renderRoles() {
     ${btn("kids", "الأولاد")}
   </div>
   <p class="role-note">${view.label}: ${view.note}</p>
+  ${roleCard}
   ${body}`;
 }
 
@@ -3298,6 +3334,13 @@ function bindScreenEvents(route) {
       openWaShare(waReminderText(o, new Date()), "reminder", o.id, o.name);
       showScreen("reminders");
     }));
+    const remOverdueBtn = $("#remOverdueBtn");
+    if (remOverdueBtn) remOverdueBtn.addEventListener("click", () => { remOverdueOnly = !remOverdueOnly; showScreen("reminders"); });
+    const remShareWeekBtn = $("#remShareWeekBtn");
+    if (remShareWeekBtn) remShareWeekBtn.addEventListener("click", () => {
+      openWaShare(weekRemindersText(new Date()), "weekly-summary", null, "تذكيرات الأسبوع");
+      showScreen("reminders");
+    });
     const notifBtn = $("#enableNotifBtn");
     if (notifBtn) notifBtn.addEventListener("click", () => {
       const res = requestNotificationPermission();
