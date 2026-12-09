@@ -629,6 +629,39 @@ const Store = {
     return Math.max(0, daysBetween(due, today || new Date()));
   },
 
+  // ---------- تنبيهات الاستحقاق (0028) ----------
+  // كل الالتزامات اللي فات ميعادها ولسه ما اتدفعتش — الأقدم تأخيراً الأول.
+  overdueItems(today) {
+    const t = today || new Date();
+    return this.obligations()
+      .filter((o) => this.isOverdue(o, t))
+      .sort((a, b) => this.overdueDays(b, t) - this.overdueDays(a, t));
+  },
+
+  // المستحق خلال عدد أيام (من غير المتأخر ومن غير المدفوع) — الأقرب الأول.
+  dueSoonItems(days, today) {
+    const n = days == null ? 7 : days;
+    const t = today || new Date();
+    return this.obligations()
+      .filter((o) => o.status !== "paid" && o.status !== "skipped")
+      .map((o) => ({ item: o, due: parseDue(o.due) }))
+      .filter((x) => x.due)
+      .map((x) => ({ item: x.item, due: x.due, daysLeft: daysBetween(t, x.due) }))
+      .filter((x) => x.daysLeft >= 0 && x.daysLeft <= n)
+      .sort((a, b) => a.daysLeft - b.daysLeft);
+  },
+
+  // الفواتير المتكررة المستحقة خلال نفس المدة.
+  recurringDueSoon(days, today) {
+    return this.recurringUpcoming(days == null ? 7 : days, today);
+  },
+
+  // رقم الشارة: المتأخر + المستحق خلال ٣ أيام.
+  alertsBadgeCount(today) {
+    const t = today || new Date();
+    return this.overdueItems(t).length + this.dueSoonItems(3, t).length + this.recurringDueSoon(3, t).length;
+  },
+
   // ---------- التذكيرات ----------
   // لكل التزام غير مدفوع وله تاريخ: مواعيد التذكير من الإعدادات
   // (افتراضي 7/3/1) + يوم الاستحقاق. days = [{n, date}] مرتبة تنازلياً؛

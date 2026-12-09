@@ -280,7 +280,7 @@ function renderHome() {
       <h1>${s.greeting}</h1>
       <div class="sub">${currentMonthLabel()} — ${s.title}</div>
     </div>
-    <button class="icon-btn" id="bellBtn" type="button" aria-label="التنبيهات">${icon("bell")}<span class="dot" aria-hidden="true"></span></button>
+    <button class="icon-btn" id="bellBtn" type="button" aria-label="التنبيهات">${icon("bell")}${Store.alertsBadgeCount(today) ? `<span class="dot" aria-hidden="true"></span>` : ""}</button>
   </header>
 
   <div class="card soft hero-remaining">
@@ -294,15 +294,31 @@ function renderHome() {
   </div>
 
   ${(() => {
-    const up = Store.recurringUpcoming(3, today);
-    if (!up.length) return "";
-    return `<div class="card alert">
-    <div class="section-title" style="margin:0 0 8px"><h2>فواتير مستحقة قريباً</h2><a class="link" href="#/bills">كل الفواتير</a></div>
-    ${up.map((x) => `<div class="list-row">
+    const over = Store.overdueItems(today);
+    const soonO = Store.dueSoonItems(7, today);
+    const soonR = Store.recurringDueSoon(7, today);
+    const soonAll = soonO.length + soonR.length;
+    if (!over.length && !soonAll) return "";
+    const overRows = over.map((o) => `<div class="list-row">
+      <span class="icon-tile coral">${icon(o.icon || "bolt")}</span>
+      <div class="grow"><div class="name">${esc(o.name)}</div><div class="due">متأخر ${Store.overdueDays(o, today)} يوم • كان ميعاده ${arDateShort(parseDue(o.due))}</div></div>
+      <div class="end"><div class="amount num">${fmt(Store.obligationAmount(o))}</div><span class="chip coral">متأخر</span></div>
+    </div>`).join("");
+    const soonRows = soonO.map((x) => `<div class="list-row">
+      <span class="icon-tile">${icon(x.item.icon || "bolt")}</span>
+      <div class="grow"><div class="name">${esc(x.item.name)}</div><div class="due">${x.daysLeft === 0 ? "مستحق النهارده" : "بعد " + x.daysLeft + " يوم"} • ${arDateShort(x.due)}</div></div>
+      <div class="end"><div class="amount num">${fmt(Store.obligationAmount(x.item))}</div></div>
+    </div>`).join("") + soonR.map((x) => `<div class="list-row">
       <span class="icon-tile">${icon(x.bill.icon || "bolt")}</span>
-      <div class="grow"><div class="name">${esc(x.bill.name)}</div><div class="due">${x.daysLeft === 0 ? "مستحقة النهارده" : "بعد " + x.daysLeft + " يوم"} • ${arDateShort(x.due)}</div></div>
+      <div class="grow"><div class="name">${esc(x.bill.name)} <span class="chip">متكررة</span></div><div class="due">${x.daysLeft === 0 ? "مستحقة النهارده" : "بعد " + x.daysLeft + " يوم"} • ${arDateShort(x.due)}</div></div>
       <div class="end"><div class="amount num">${fmt(x.bill.amount)}</div></div>
-    </div>`).join("")}
+    </div>`).join("");
+    const sum = [over.length ? `متأخر: ${over.length}` : "", soonAll ? `مستحق خلال ٧ أيام: ${soonAll}` : ""].filter(Boolean).join(" • ");
+    return `<div class="card alert" id="dueAlerts">
+    <div class="section-title" style="margin:0 0 8px"><h2>تنبيهات الاستحقاق</h2><a class="link" href="#/bills">كل الفواتير</a></div>
+    <div class="due" style="margin-bottom:6px">${sum}</div>
+    ${overRows}
+    ${soonAll ? `<div class="due" style="margin:10px 0 2px;font-weight:700">مستحق خلال ٧ أيام</div>${soonRows}` : ""}
   </div>`;
   })()}
 
@@ -3527,6 +3543,15 @@ function navTabForRoute(route, obligation) {
   return ROUTE_TAB[route] || null;
 }
 
+// شارة التنبيهات على تبويب الفواتير (0028) — بتتحسب مع كل تنقل.
+function updateNavBadges() {
+  const n = Store.alertsBadgeCount(new Date());
+  $$("[data-nav-badge]").forEach((el) => {
+    if (n > 0) { el.textContent = n > 9 ? "9+" : String(n); el.hidden = false; }
+    else { el.textContent = ""; el.hidden = true; }
+  });
+}
+
 function showScreen(route) {
   // وضع التعديل في المستحقات/الموسمي بيتقفل لما تسيب الشاشة
   if (route !== "receivables") editRecId = null;
@@ -3549,6 +3574,7 @@ function showScreen(route) {
   document.title = ROUTES[route].title;
   window.scrollTo(0, 0);
   bindScreenEvents(route);
+  updateNavBadges();
 }
 
 /* ---------- تصدير نسخة احتياطية (ملف JSON) — مشترك بين اللوحة وشاشة الأمان ---------- */

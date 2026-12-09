@@ -831,3 +831,13 @@ a.link:focus-visible { outline: 2px solid var(--blue-dark); outline-offset: 2px;
 .rec-confirm { margin-top: var(--s-2); padding: var(--s-3); border: 1.5px solid var(--coral-ink); border-radius: var(--r-md); background: var(--coral-soft, #fdeeea); }
 .rec-confirm .btn-row { margin-top: var(--s-2); }
 .btn.small.danger { background: var(--coral-ink); color: #fff; border-color: var(--coral-ink); }
+
+/* شارة التنبيهات على التبويب (0028) */
+.nav-btn { position: relative; }
+.nav-badge {
+  position: absolute; top: 2px; inset-inline-start: 14px;
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--coral-ink); color: var(--white);
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+}
+.nav-badge[hidden] { display: none; }

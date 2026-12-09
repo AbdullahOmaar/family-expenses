@@ -679,7 +679,7 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("زرار إضافة فاتورة متكررة موجود", !!d.getElementById("addRecurringBtn"), "مفيش زرار");
     w.location.hash = "#/home";
     showScreen("home");
-    check("كارت التنبيه على الرئيسية", d.getElementById("screen-home").textContent.includes("فواتير مستحقة قريباً"), "مفيش كارت");
+    check("كارت التنبيه على الرئيسية", d.getElementById("screen-home").textContent.includes("تنبيهات الاستحقاق"), "مفيش كارت");
     const paused = Store.bills().find((b) => b.name === "الكهربا");
     Store.updateObligation(paused.id, { active: false });
     check("الفاتورة المتوقفة مش بتنبّه", Store.recurringUpcoming(3, rt).length === 0, "لسه ظاهرة");
@@ -753,6 +753,40 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     d.querySelector('[data-rec-del="' + dl.id + '"]').click();
     d.querySelector('[data-rec-del-ok="' + dl.id + '"]').click();
     check("بعد التأكيد اتحذفت فعلاً", !Store.bills().some((b) => b.id === dl.id), "لسه موجودة");
+
+    // ---------- ٢٨) تنبيهات الاستحقاق + شارة التبويب ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.state.obligations = [];
+    Store.save();
+    const alertDay = new Date(2026, 11, 9);
+    Store.addObligation({ kind: "bill", name: "غاز متأخر", amount: 95, category: "فواتير", due: "2026-12-01", status: "due" });
+    Store.addObligation({ kind: "bill", name: "كهربا قريبة", amount: 420, category: "فواتير", due: "2026-12-11", status: "due" });
+    Store.addObligation({ kind: "bill", name: "بعيدة", amount: 300, category: "فواتير", due: "2026-12-25", status: "due" });
+    Store.addObligation({ kind: "bill", name: "مدفوعة", amount: 100, category: "فواتير", due: "2026-12-02", status: "paid" });
+    const overNow = Store.overdueItems(alertDay);
+    check("قائمة المتأخر فيها المتأخر بس", overNow.length === 1 && overNow[0].name === "غاز متأخر", JSON.stringify(overNow.map((o) => o.name)));
+    const soonNow = Store.dueSoonItems(7, alertDay);
+    check("مستحق خلال ٧ أيام: اللي جوه المدة بس", soonNow.length === 1 && soonNow[0].item.name === "كهربا قريبة", JSON.stringify(soonNow.map((x) => x.item.name)));
+    check("المدفوع مش داخل في المستحق", !soonNow.some((x) => x.item.name === "مدفوعة"), "المدفوع ظاهر");
+    check("رقم الشارة = متأخر + مستحق خلال ٣ أيام", Store.alertsBadgeCount(alertDay) === 2, String(Store.alertsBadgeCount(alertDay)));
+    w.location.hash = "#/home";
+    showScreen("home");
+    const homeTxt2 = d.getElementById("screen-home").textContent;
+    check("كارت تنبيهات الاستحقاق على الرئيسية", !!d.getElementById("dueAlerts") && homeTxt2.includes("تنبيهات الاستحقاق"), "مفيش كارت");
+    check("قسم «مستحق خلال ٧ أيام» ظاهر", homeTxt2.includes("مستحق خلال ٧ أيام"), "مفيش قسم");
+    check("المتأخر ظاهر باسمه ومدة التأخير", homeTxt2.includes("غاز متأخر") && homeTxt2.includes("متأخر 8 يوم"), "مش ظاهر");
+    const badgeEl = d.querySelector("[data-nav-badge]");
+    check("شارة على تبويب الفواتير بالرقم", !!badgeEl && !badgeEl.hidden && badgeEl.textContent === "2", badgeEl ? badgeEl.textContent + "/" + badgeEl.hidden : "مفيش شارة");
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.state.obligations = [];
+    Store.save();
+    showScreen("home");
+    const badge2 = d.querySelector("[data-nav-badge]");
+    check("الشارة بتختفي لما مفيش تنبيهات", !!badge2 && badge2.hidden === true, badge2 ? String(badge2.hidden) : "مفيش");
+    check("كارت التنبيهات بيختفي لما مفيش حاجة", !d.getElementById("dueAlerts"), "الكارت لسه موجود");
+    check("دالة تحديث الشارة موجودة", w.eval("typeof updateNavBadges") === "function", String(w.eval("typeof updateNavBadges")));
 
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
