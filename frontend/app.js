@@ -299,7 +299,7 @@ function renderHome() {
     const over = alerts.filter((a) => a.state === "over");
     const head = over.length ? `${over.length} تصنيف تعدّى الحد` : `${alerts.length} تصنيف قرب من الحد`;
     const detail = alerts.map((a) => `${esc(a.category)} ${a.pct}%`).join(" · ");
-    return `<a class="card" href="#/budgets" style="text-decoration:none;border:2px solid var(--coral-ink)"><div class="list-row" style="border-bottom:none"><span class="icon-tile">${icon("bell")}</span><div class="grow"><div class="name">${head}</div><div class="due">${detail}</div></div></div></a>`;
+    return `<a class="card alert" href="#/budgets" style="text-decoration:none"><div class="list-row" style="border-bottom:none"><span class="icon-tile">${icon("bell")}</span><div class="grow"><div class="name">${head}</div><div class="due">${detail}</div></div></div></a>`;
   })()}
   ${(() => { const m = Store.currentMemberObj(); const n = Store.pendingRequests().length; return (m && m.role === "father" && n > 0) ? `<a class="card" href="#/requests" style="text-decoration:none"><div class="list-row"><span class="icon-tile">${icon("users")}</span><div class="grow"><div class="name">طلبات معلقة: ${n}</div><div class="due">الأولاد طلبوا مصروفاً من ظرفهم — راجع ووافق أو ارفض</div></div></div></a>` : ""; })()}
   ${(() => { const t = Store.freedTotal(); return t > 0 ? `<a class="card" href="#/freed" style="text-decoration:none"><div class="list-row"><span class="icon-tile">${icon("wallet")}</span><div class="grow"><div class="name">تحرر ${fmt(t)} شهرياً — بلا تخصيص</div><div class="due">قسط انتهى — أعد توزيع مبلغه الشهري</div></div></div></a>` : ""; })()}
@@ -810,27 +810,27 @@ function renderManage() {
     <button class="icon-btn" data-go="home" type="button" aria-label="رجوع للرئيسية">${icon("back")}</button>
     <div class="title-block"><h1>إدارة الالتزامات</h1><div class="sub">الأنواع السبعة — إضافة وتعديل وحذف</div></div>
   </header>
-  <div class="card form-card">
-    <div class="form-row">
+  <div class="card">
+    <div class="filter-bar">
       <label>بحث
         <input class="field-input" type="text" id="manageSearch" value="${esc(manageQuery)}" placeholder="اسم الالتزام أو الجهة">
       </label>
-      <label>النوع
-        <select class="input" id="manageKindSel"><option value="">كل الأنواع</option>${kinds.map((k) => `<option value="${k}"${k === manageKind ? " selected" : ""}>${KIND_LABELS[k]}</option>`).join("")}</select>
-      </label>
-    </div>
-    <div class="form-row">
-      <label>الترتيب
-        <select class="input" id="manageSortSel">
-          <option value="keep"${manageSort === "keep" ? " selected" : ""}>زي ما هي</option>
-          <option value="amount"${manageSort === "amount" ? " selected" : ""}>الأكبر مبلغاً</option>
-          <option value="name"${manageSort === "name" ? " selected" : ""}>الاسم (أ – ي)</option>
-        </select>
-      </label>
+      <div class="filter-grid">
+        <label>النوع
+          <select class="input" id="manageKindSel"><option value="">كل الأنواع</option>${kinds.map((k) => `<option value="${k}"${k === manageKind ? " selected" : ""}>${KIND_LABELS[k]}</option>`).join("")}</select>
+        </label>
+        <label>الترتيب
+          <select class="input" id="manageSortSel">
+            <option value="keep"${manageSort === "keep" ? " selected" : ""}>زي ما هي</option>
+            <option value="amount"${manageSort === "amount" ? " selected" : ""}>الأكبر مبلغاً</option>
+            <option value="name"${manageSort === "name" ? " selected" : ""}>الاسم (أ – ي)</option>
+          </select>
+        </label>
+      </div>
     </div>
     <div class="btn-row"><button class="btn ${manageOnlyOverdue ? "" : "secondary"}" id="manageOverdueBtn" type="button">${manageOnlyOverdue ? "متأخر بس ✓" : "متأخر بس"}</button></div>
     <div class="btn-row"><button class="btn secondary" id="manageCsvBtn" type="button">تصدير المعروض CSV</button></div>
-    <p class="due">المعروض: ${filtered.length} من ${all.length}</p>
+    <p class="filter-note">المعروض: ${filtered.length} من ${all.length}</p>
   </div>
   ${filtered.length
     ? sections
@@ -2183,8 +2183,8 @@ function renderExpenses() {
     <div class="weekly">${expMonth ? monthLabel(expMonth) : "كل الشهور"}</div>
     ${prevMonth ? `<div class="weekly">الشهر اللي فات (${monthLabel(prevMonth)}): ${fmt(prevTotal)} ${curLabel()}${prevTotal > 0 ? ` — ${diff >= 0 ? "أعلى" : "أقل"} ${fmt(Math.abs(diff))} (${diffPct}%)` : " — مفيش مصاريف"}</div>` : ""}
   </div>
-  <div class="card form-card">
-    <div class="form-row">
+  <div class="card">
+    <div class="filter-bar">
       <label>الشهر
         <select class="input" id="expMonthSel">
           ${months.map((m) => `<option value="${m}"${m === expMonth ? " selected" : ""}>${monthLabel(m)}</option>`).join("")}
@@ -2194,18 +2194,18 @@ function renderExpenses() {
       <label>بحث
         <input class="field-input" type="text" id="expSearch" value="${esc(expQuery)}" placeholder="تصنيف أو مبلغ أو محفظة">
       </label>
+      <div class="filter-grid">
+        <label>التصنيف
+          <select class="input" id="expCatSel"><option value="">كل التصنيفات</option>${cats.map((c) => `<option value="${esc(c)}"${c === expCatFilter ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>
+        </label>
+        <label>المحفظة
+          <select class="input" id="expWalSel"><option value="">كل المحافظ</option>${wallets.map((w) => `<option value="${esc(w.id)}"${w.id === expWalletFilter ? " selected" : ""}>${esc(w.name)}</option>`).join("")}</select>
+        </label>
+      </div>
+      ${canSeeAll ? `<label>الفرد
+          <select class="input" id="expMemSel"><option value="">كل الأفراد</option>${members.map((m) => `<option value="${esc(m.id)}"${m.id === expOwnerFilter ? " selected" : ""}>${esc(m.name)}</option>`).join("")}</select>
+        </label>` : ""}
     </div>
-    <div class="form-row">
-      <label>التصنيف
-        <select class="input" id="expCatSel"><option value="">كل التصنيفات</option>${cats.map((c) => `<option value="${esc(c)}"${c === expCatFilter ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>
-      </label>
-      <label>المحفظة
-        <select class="input" id="expWalSel"><option value="">كل المحافظ</option>${wallets.map((w) => `<option value="${esc(w.id)}"${w.id === expWalletFilter ? " selected" : ""}>${esc(w.name)}</option>`).join("")}</select>
-      </label>
-    </div>
-    ${canSeeAll ? `<div class="form-row"><label>الفرد
-        <select class="input" id="expMemSel"><option value="">كل الأفراد</option>${members.map((m) => `<option value="${esc(m.id)}"${m.id === expOwnerFilter ? " selected" : ""}>${esc(m.name)}</option>`).join("")}</select>
-      </label></div>` : ""}
     <div class="btn-row"><button class="btn secondary" id="expCsvBtn" type="button">تصدير المعروض CSV</button></div>
   </div>
   ${catRows.length ? `<div class="section-title"><h2>حسب التصنيف</h2><span class="chip">${catRows.length}</span></div>

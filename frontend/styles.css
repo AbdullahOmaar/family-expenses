@@ -634,3 +634,166 @@ a.btn { text-decoration: none; }
   background: var(--blue);
   transition: width 0.25s ease;
 }
+
+/* ============================================================
+   نظام التصميم الموحّد (v2)
+   مبني على مراجع بصرية حقيقية من تطبيقات ميزانية (Spendee / Wallet
+   by BudgetBakers / YNAB / Monarch): سطح رمادي فاتح + كروت بيضاء،
+   حدود رقيقة بدل ظلال قوية، مقياس مسافات 8، وأزرار بارتفاع واحد.
+   القواعد هنا بتتكتب بعد القواعد القديمة عشان توحّد الشكل على كل الشاشات.
+   ============================================================ */
+:root {
+  /* مسافات (شبكة 8) */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-7: 32px;
+  /* أنصاف أقطار */
+  --r-sm: 10px; --r-md: 14px; --r-lg: 18px; --r-pill: 999px;
+  /* أسطح وحدود */
+  --bg: #F6F8FB;
+  --surface: #FFFFFF;
+  --surface-2: #F2F6FB;
+  --border: #E6EDF5;
+  --border-strong: #D3E0EE;
+  /* نص */
+  --ink-2: #5B6B7C;
+  --ink-3: #7A8797;
+  /* أحجام خط */
+  --fs-display: 40px; --fs-h1: 21px; --fs-h2: 17px; --fs-body: 15px; --fs-meta: 13px;
+  /* ارتفاعات */
+  --elev-1: 0 1px 2px rgba(16, 24, 40, .05), 0 1px 3px rgba(16, 24, 40, .04);
+  --elev-2: 0 8px 24px rgba(16, 24, 40, .10);
+  --ring: 0 0 0 3px rgba(74, 122, 181, .30);
+}
+
+body { background: var(--bg); }
+
+/* الكروت: حد رقيق + ظل خفيف واحد بدل الظلال المختلفة */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--elev-1);
+  padding: var(--s-4);
+  margin-bottom: var(--s-3);
+}
+.card.soft { background: var(--blue-soft); border-color: transparent; box-shadow: none; }
+.card.blue-light { background: var(--blue-light); border-color: transparent; box-shadow: none; }
+
+/* عناوين الأقسام */
+.section-title { margin: var(--s-5) 2px var(--s-2); gap: var(--s-2); }
+.section-title h2 { font-size: var(--fs-h2); font-weight: 800; letter-spacing: 0; }
+.section-title .chip { font-size: 12.5px; }
+
+/* الشرائح (chips) */
+.chip {
+  min-height: 32px;
+  min-width: 56px;
+  justify-content: center;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  border: 1.5px solid transparent;
+  border-radius: var(--r-pill);
+}
+.chip.mint { background: var(--mint); color: var(--mint-ink); }
+.chip.coral { background: var(--coral); color: var(--coral-ink); }
+.chip.ghost { background: var(--surface); border-color: var(--border); color: var(--ink-2); }
+.chip[aria-pressed="true"] { background: var(--blue-soft); border-color: var(--blue); color: var(--blue-dark); font-weight: 800; }
+
+/* الأزرار: ارتفاع واحد وتدرّج واضح (أساسي / ثانوي) */
+.btn {
+  min-height: 46px;
+  border-radius: var(--r-md);
+  font-size: var(--fs-body);
+  font-weight: 800;
+  letter-spacing: 0;
+  background: var(--blue-dark);
+  color: var(--white);
+  border: 1.5px solid var(--blue-dark);
+  box-shadow: none;
+  padding: 0 var(--s-4);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+}
+.btn:active { background: #3F6A9F; border-color: #3F6A9F; }
+.btn:focus-visible { outline: none; box-shadow: var(--ring); }
+.btn[disabled], .btn[aria-disabled="true"] { opacity: .55; }
+.btn.secondary { background: var(--surface); color: var(--ink); border-color: var(--border-strong); }
+.btn.secondary:active { background: var(--surface-2); }
+.btn.small {
+  min-height: 38px;
+  font-size: 13.5px;
+  padding: 0 var(--s-3);
+  border-radius: var(--r-sm);
+}
+.btn-row { gap: var(--s-2); margin-top: var(--s-4); }
+
+/* الصفوف: أيقونة 44 مربّعة، عنوان 15.5، سطر ثانوي 13، مبلغ بارز */
+.list-row { padding: var(--s-3) 2px; gap: var(--s-3); border-bottom-color: var(--border); }
+.list-row .name { font-size: 15.5px; font-weight: 700; }
+.list-row .due { font-size: var(--fs-meta); color: var(--ink-2); }
+.list-row .amount { font-size: 17px; font-weight: 800; }
+.icon-tile {
+  width: 44px; height: 44px; min-width: 44px;
+  border-radius: var(--r-md);
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+}
+.icon-tile svg { width: 22px; height: 22px; }
+
+/* الهيدر */
+.app-header h1 { font-size: var(--fs-h1); font-weight: 800; }
+.app-header .sub { font-size: var(--fs-meta); color: var(--ink-2); }
+.hero-remaining { padding: var(--s-5) var(--s-4) var(--s-4); }
+.hero-remaining .label { font-size: 14px; color: var(--ink-2); }
+.hero-remaining .big { font-size: var(--fs-display); }
+.hero-remaining .big .unit { font-size: 17px; }
+.hero-remaining .weekly { font-size: 13.5px; padding: 6px 14px; }
+
+/* الحقول والفلاتر: شكل واحد لكل input/select (بدل الفلاتر الخام) */
+.field-input, .input, select.input {
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--r-md);
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  padding: 0 var(--s-3);
+}
+.field-input:focus, .input:focus, select.input:focus {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: var(--ring);
+}
+select.input, .select-pill {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%235B6B7C' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: left 12px center;
+  background-size: 16px;
+  padding-inline-end: var(--s-3);
+  padding-inline-start: 34px;
+}
+.filter-bar { display: grid; gap: var(--s-3); }
+.filter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
+.filter-bar > label, .form-row > label {
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.filter-note { font-size: var(--fs-meta); color: var(--ink-2); margin: var(--s-3) 0 0; }
+
+/* أزرار الإجراءات جوه الصفوف: أنضف وأقصر، وبنفس شكل الزرار الثانوي */
+.row-actions { gap: 6px; margin-top: var(--s-2); padding-right: 0; }
+.row-actions .btn { min-height: 36px; font-size: 13px; }
+/* كارت التنبيه: نفس سماكة حدود النظام بدل 2px */
+.card.alert { border-width: 1.5px; border-color: var(--coral-ink); box-shadow: none; }
