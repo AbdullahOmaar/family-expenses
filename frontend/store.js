@@ -155,6 +155,8 @@ const Store = {
             if (!this.state.permissions || typeof this.state.permissions !== "object") {
               this.state.permissions = defaultPermissions();
             }
+            // سجل التغييرات (0036): مين عدّل إيه وامتى — آخر 50 تغيير.
+            if (!Array.isArray(this.state.changeLog)) this.state.changeLog = [];
             if (!this.state.budgets || typeof this.state.budgets !== "object") {
               this.state.budgets = JSON.parse(JSON.stringify(SEED.budgets));
             }
@@ -1978,6 +1980,7 @@ const Store = {
     if (w) w.balance -= e.amount;
     if (w) this.state.lastWalletId = walletId;
     this.state.expenses.push(e);
+    this.logChange("expenses", `مصروف ${e.category} بمبلغ ${e.amount}`);
     this.save();
     return e;
   },
@@ -2128,6 +2131,7 @@ const Store = {
     // المضافة في نفس الميلي ثانية، فيلغي/يعدّل byId الالتزام الخطأ.
     const o = Object.assign({ id: "ob-" + Date.now() + "-" + Math.floor(Math.random() * 100000), status: "due" }, data);
     this.state.obligations.push(o);
+    this.logChange("bills", `التزام جديد: ${o.name || "بلا اسم"} بمبلغ ${o.amount || 0}`);
     this.save();
     return o;
   },
@@ -2301,6 +2305,9 @@ const Store = {
     const p = this.permissions();
     p[role][area] = !!can;
     this.state.permissions = p;
+    const roleLabels = { father: "الأب", mother: "الأم", kids: "الأولاد" };
+    const areaLabel = (PERM_AREAS.find((a) => a.id === area) || {}).label || area;
+    this.logChange("settings", `الصلاحيات: ${roleLabels[role] || role} — ${areaLabel}: ${can ? "تعديل" : "عرض فقط"}`);
     this.save();
     return p;
   },
@@ -2310,6 +2317,29 @@ const Store = {
     const row = this.permissions()[role] || {};
     return PERM_AREAS.filter((a) => row[a.id]).map((a) => a.label);
   },
+
+  // ---------- سجل التغييرات (0036): مين عدّل إيه وامتى ----------
+  changeLog() { return Array.isArray(this.state.changeLog) ? this.state.changeLog : []; },
+
+  // بيسجل تغيير باسم الحساب النشط — من غير save (كل عملية بتعمل save بعدها).
+  logChange(area, text) {
+    if (!Array.isArray(this.state.changeLog)) this.state.changeLog = [];
+    const m = this.currentMemberObj();
+    const entry = {
+      id: "chg-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+      at: new Date().toISOString(),
+      memberId: m ? m.id : null,
+      memberName: m ? m.name : "",
+      role: this.currentRole(),
+      area,
+      text: String(text || "").trim()
+    };
+    this.state.changeLog.unshift(entry);
+    if (this.state.changeLog.length > 50) this.state.changeLog = this.state.changeLog.slice(0, 50);
+    return entry;
+  },
+
+  recentChanges(n) { return this.changeLog().slice(0, Math.max(0, Math.floor(n) || 5)); },
 
   // رؤية الدور: ما الذي يراه كل دور؟ (تُحسب من الصلاحية — الدور يحددها افتراضياً)
   roleView(role) {
@@ -2451,6 +2481,7 @@ const Store = {
     if (!this.canEdit("budgets")) return null; // صلاحيات (0035)
     if (!this.state.budgets) this.state.budgets = {};
     this.state.budgets[category] = Math.max(0, Math.floor(limit) || 0);
+    this.logChange("budgets", `حد ميزانية ${category}: ${this.state.budgets[category]}`);
     this.save();
     return this.state.budgets[category];
   },
@@ -2538,6 +2569,7 @@ const Store = {
       note: (data.note || "").trim()
     };
     this.state.goals.push(g);
+    this.logChange("goals", `هدف جديد: ${g.name} بمبلغ ${g.target}`);
     this.save();
     return g;
   },

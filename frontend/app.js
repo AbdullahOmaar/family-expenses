@@ -2495,6 +2495,20 @@ function renderExpenses() {
   ${expUndo ? `<div class="card form-card"><div class="list-row"><div class="grow"><div class="name">اتحذف مصروف ${esc(expUndo.category)} — ${fmt(expUndo.amount)} ${curLabel()}</div><div class="due">تقدر ترجّعه قبل ما تسيب الشاشة</div></div><div class="end"><button class="btn small" id="expUndoBtn" type="button">تراجع</button></div></div></div>` : ""}`;
 }
 
+// «قبل كام» بالعامية — الأرقام في .num عشان العربي/اللاتيني ما يتعكسوش.
+function changeWhen(iso) {
+  const t = new Date(iso).getTime();
+  if (!t || isNaN(t)) return "";
+  const pl = (n, one, two, few) => (n === 1 ? one : n === 2 ? two : n <= 10 ? `<span class="num">${n}</span> ${few}` : `<span class="num">${n}</span> ${one}`);
+  const mins = Math.round((Date.now() - t) / 60000);
+  if (mins < 1) return "دلوقتي";
+  if (mins < 60) return `قبل ${pl(mins, "دقيقة", "دقيقتين", "دقايق")}`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `قبل ${pl(hrs, "ساعة", "ساعتين", "ساعات")}`;
+  const days = Math.round(hrs / 24);
+  return `قبل ${pl(days, "يوم", "يومين", "أيام")}`;
+}
+
 function renderRoles() {
   const role = Store.state.role;
   const view = Store.roleView(role);
@@ -2539,6 +2553,13 @@ function renderRoles() {
     ${view.hiddenCount ? `<p class="due" style="margin-top:12px">مخفي عن هذا الدور: ${view.hiddenCount} التزام خاص بالأب.</p>` : ""}`;
   }
 
+  const changes = Store.recentChanges(5);
+  const logCard = changes.length
+    ? `<div class="section-title"><h2>آخر التغييرات</h2><span class="chip">${changes.length}</span></div>
+  <div class="card tight">${changes.map((c) => `<div class="list-row"><span class="icon-tile">${icon("clock")}</span><div class="grow"><div class="name">${esc(c.text)}</div><div class="due">${esc(c.memberName || "—")}${c.role ? ` • ${ROLE_LABELS[c.role] || ""}` : ""} • ${changeWhen(c.at)}</div></div></div>`).join("")}</div>`
+    : `<div class="section-title"><h2>آخر التغييرات</h2></div>
+  <div class="card"><p class="due empty-note">مفيش تغييرات مسجلة لسه — أي مصروف أو فاتورة أو ميزانية بتتسجل هنا باسم صاحبها.</p></div>`;
+
   return `
   <header class="app-header">
     <button class="icon-btn" data-go="home" type="button" aria-label="رجوع للرئيسية">${icon("back")}</button>
@@ -2552,6 +2573,7 @@ function renderRoles() {
   </div>
   <p class="role-note">${view.label}: ${view.note}</p>
   ${roleCard}
+  ${logCard}
   <a class="card hub-card" href="#/perms" style="text-decoration:none"><span class="icon-tile">${icon("users")}</span><div><div class="name">صلاحيات التعديل</div><div class="due">مين يعدّل إيه: فواتير، ميزانيات، أهداف، إعدادات</div></div></a>
   ${body}`;
 }

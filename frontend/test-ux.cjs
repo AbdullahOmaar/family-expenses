@@ -990,6 +990,32 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("لافتة عرض فقط اختفت", d.getElementById("screen-bills").textContent.indexOf("عرض فقط في الفواتير") === -1, "لسه موجودة");
     Store.reset();
 
+    // ---------- ٣٢) سجل التغييرات (0036): مين عدّل إيه ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    check("السجل بيبدأ فاضي", Store.changeLog().length === 0, String(Store.changeLog().length));
+    Store.addExpense(250, "ترفيه", "2026-12-07", {});
+    const c1 = Store.changeLog()[0] || {};
+    check("المصروف اتسجل في السجل", c1.area === "expenses" && String(c1.text).indexOf("ترفيه") !== -1, JSON.stringify(c1.text));
+    check("السجل فيه اسم صاحب التغيير", c1.memberName === "أبو كريم", String(c1.memberName));
+    Store.setBudget("ترفيه", 900);
+    check("حد الميزانية اتسجل", (Store.changeLog()[0] || {}).area === "budgets", JSON.stringify((Store.changeLog()[0] || {}).area));
+    Store.setPermission("mother", "budgets", true);
+    const c3 = Store.changeLog()[0] || {};
+    check("تغيير الصلاحية اتسجل باسم الدور والقسم", c3.area === "settings" && String(c3.text).indexOf("الأم") !== -1 && String(c3.text).indexOf("ميزانيات") !== -1, JSON.stringify(c3.text));
+    for (let i = 0; i < 60; i++) Store.logChange("expenses", "تجربة " + i);
+    check("السجل محدود بـ50", Store.changeLog().length === 50, String(Store.changeLog().length));
+    check("الأحدث أول", String(Store.changeLog()[0].text).indexOf("تجربة 59") !== -1, String(Store.changeLog()[0].text));
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.addExpense(120, "مواصلات", "2026-12-07", {});
+    w.location.hash = "#/roles";
+    showScreen("roles");
+    const rolesLogTxt = d.getElementById("screen-roles").textContent;
+    check("شاشة الأدوار بتعرض آخر التغييرات", rolesLogTxt.indexOf("آخر التغييرات") !== -1 && rolesLogTxt.indexOf("مواصلات") !== -1, rolesLogTxt.slice(0, 60));
+    check("التغيير معروض باسم صاحبه", rolesLogTxt.indexOf("أبو كريم") !== -1, "مفيش اسم");
+    Store.reset();
+
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
     if (fails.length > 40) console.log(`  … و${fails.length - 40} كمان`);
