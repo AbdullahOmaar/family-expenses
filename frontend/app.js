@@ -2144,6 +2144,32 @@ function renderReport() {
 
   ${trendHtml}
 
+  ${(() => {
+    const parts = String(mKey).split("-");
+    const ny = Number(parts[0]), nm = Number(parts[1]) - 1 + 1; // الشهر الجاي بعد الشهر المختار
+    const nextDate = new Date(ny, nm, 1);
+    const rowsNext = Store.recurringInMonth(nextDate.getFullYear(), nextDate.getMonth());
+    const label = arMonthLabel(nextDate.getFullYear() + "-" + String(nextDate.getMonth() + 1).padStart(2, "0"));
+    if (!rowsNext.length) {
+      return `<div class="section-title"><h2>الشهر الجاي</h2><span class="chip">${label}</span></div>
+      <div class="card"><p class="due empty-note">مفيش فواتير متكررة مستحقة في ${label}.</p></div>`;
+    }
+    const totalNext = rowsNext.reduce((a, x) => a + x.amount, 0);
+    return `<div class="section-title"><h2>الشهر الجاي</h2><span class="chip">${label}</span></div>
+    <div class="card">
+      <div class="list-row" style="border-bottom:1px solid var(--card-border)">
+        <div class="grow"><div class="name">إجمالي الفواتير المتكررة</div><div class="due">${rowsNext.length} فاتورة مستحقة في ${label}</div></div>
+        <div class="end"><div class="amount num">${fmt(totalNext)}</div><div class="due">${curLabel()}</div></div>
+      </div>
+      ${rowsNext.map((x) => `<div class="list-row">
+        <span class="icon-tile">${icon(x.bill.icon || "bolt")}</span>
+        <div class="grow"><div class="name">${esc(x.bill.name)}</div><div class="due">${arDateShort(x.due)} • ${recurringCycleLabel(x.bill)}</div></div>
+        <div class="end"><div class="amount num">${fmt(x.amount)}</div></div>
+      </div>`).join("")}
+      <p class="due" style="margin-top:8px">الفواتير دي بتتسجل لوحدها في تواريخها — الأرقام هنا تقديرية للشهر الجاي.</p>
+    </div>`;
+  })()}
+
   <div class="section-title"><h2>أكبر 3 بنود</h2></div>
   <div class="card tight">${top}</div>
 

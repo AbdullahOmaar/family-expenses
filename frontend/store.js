@@ -544,6 +544,24 @@ const Store = {
       .sort((a, b2) => a.daysLeft - b2.daysLeft);
   },
 
+  // الفواتير المتكررة المستحقة في شهر معين (year, month 0-based) — مرتبة باليوم.
+  recurringInMonth(year, month) {
+    const out = [];
+    this.recurringBills().forEach((b) => {
+      if (b.active === false) return;
+      for (let k = 0; k < 240; k++) {
+        const d = this.recurringOccurrence(b, k);
+        if (d.getFullYear() > year || (d.getFullYear() === year && d.getMonth() > month)) break;
+        if (d.getFullYear() === year && d.getMonth() === month) out.push({ bill: b, due: d, amount: Number(b.amount) || 0 });
+      }
+    });
+    return out.sort((a, b2) => a.due - b2.due);
+  },
+
+  recurringMonthTotal(year, month) {
+    return this.recurringInMonth(year, month).reduce((a, x) => a + x.amount, 0);
+  },
+
   // بيسجل الفواتير اللي فاتت لوحده — مرة واحدة لكل فترة (lastPosted بيمنع التكرار).
   postDueRecurring(today) {
     const t = today || new Date();

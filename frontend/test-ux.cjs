@@ -701,6 +701,23 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("شاشة التقويم بتعرضها", calTxt.includes("النت"), "مش ظاهرة");
     check("التقويم بيميزها كفاتورة متكررة", calTxt.includes("فاتورة متكررة"), "مفيش تمييز");
 
+    // ---------- ٢٥) تقرير الالتزامات المتكررة للشهر الجاي ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.addObligation({ kind: "bill", name: "النت", amount: 350, category: "فواتير", cycle: "monthly", day: 11, startDate: "2026-11-11", autoPost: false, active: true, status: "due" });
+    Store.addObligation({ kind: "bill", name: "ضريبة الربع", amount: 900, category: "فواتير", cycle: "quarterly", day: 20, startDate: "2026-10-20", autoPost: false, active: true, status: "due" });
+    const nxt = Store.recurringInMonth(2027, 0);
+    check("فواتير الشهر الجاي محسوبة", nxt.length === 2, String(nxt.length));
+    check("إجمالي الشهر الجاي", Store.recurringMonthTotal(2027, 0) === 1250, String(Store.recurringMonthTotal(2027, 0)));
+    check("مرتبة باليوم", nxt.length === 2 && nxt[0].due.getDate() === 11 && nxt[1].due.getDate() === 20, JSON.stringify(nxt.map((x) => x.due.getDate())));
+    w.eval('reportMonth = "2026-12"');
+    w.location.hash = "#/report";
+    showScreen("report");
+    const rpTxt = d.getElementById("screen-report").textContent;
+    check("قسم الشهر الجاي في التقرير", rpTxt.includes("الشهر الجاي") && rpTxt.includes("يناير 2027"), "مفيش قسم");
+    check("إجمالي الشهر الجاي ظاهر", rpTxt.includes("1,250"), "مفيش إجمالي");
+    w.eval('reportMonth = ""');
+
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
     if (fails.length > 40) console.log(`  … و${fails.length - 40} كمان`);
