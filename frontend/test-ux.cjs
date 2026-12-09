@@ -890,6 +890,27 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     d.getElementById("densityCozy").click();
     check("الرجوع لـ«مريح»", d.documentElement.getAttribute("data-density") === "cozy", String(d.documentElement.getAttribute("data-density")));
 
+    // ---------- ٣٣) عملات وأسعار صرف يدوية ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.updateSettings({ rates: {} });
+    check("مفيش أسعار في الأول", Object.keys(Store.rates()).length === 0, JSON.stringify(Store.rates()));
+    Store.setRate("USD", 48.5);
+    check("سعر الدولار اتحفظ", Store.rates().USD === 48.5, String(Store.rates().USD));
+    check("التحويل للعملة الأساسية", Store.convertToBase(10, "USD") === 485, String(Store.convertToBase(10, "USD")));
+    check("عملة بلا سعر بترجع null", Store.convertToBase(10, "EUR") === null, "رجع رقم");
+    Store.setRate("USD", -5);
+    check("سعر سالب بيترفض", !Store.rates().USD, JSON.stringify(Store.rates()));
+    Store.setRate("USD", 48.5);
+    const fxExp = Store.addExpense(485, "أكل وشرب", "2026-12-09", { currency: "USD", amountOriginal: 10 });
+    check("المصروف بيحفظ الأصلي والعملة", fxExp.currency === "USD" && fxExp.amountOriginal === 10 && fxExp.amount === 485, JSON.stringify({ a: fxExp.amount, o: fxExp.amountOriginal }));
+    w.location.hash = "#/settings";
+    showScreen("settings");
+    check("خانات الأسعار في الإعدادات", !!d.getElementById("rateUSD") && !!d.getElementById("saveRatesBtn"), "ناقص");
+    w.location.hash = "#/add";
+    showScreen("add");
+    check("اختيار العملة في شاشة الإضافة", !!d.getElementById("expCurrency") && d.getElementById("expCurrency").options.length >= 2, "مفيش اختيار");
+
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
     if (fails.length > 40) console.log(`  … و${fails.length - 40} كمان`);

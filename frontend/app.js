@@ -778,7 +778,7 @@ function renderAdd() {
     const asking = deleteExpId === e.id;
     return `<div class="list-row">
       <span class="icon-tile">${icon("wallet")}</span>
-      <div class="grow"><div class="name">${esc(e.category)}</div><div class="due">${e.date}</div></div>
+      <div class="grow"><div class="name">${esc(e.category)}</div><div class="due">${e.date}${e.currency ? ` • ${fmt(e.amountOriginal)} ${esc(e.currency)}` : ""}</div></div>
       <div class="end"><div class="amount num">${fmt(e.amount)}</div>
         <button class="chip" type="button" data-exp-edit="${e.id}">تعديل</button>
         <button class="chip${asking ? " coral" : ""}" type="button" data-exp-del="${asking ? "confirm:" : ""}${e.id}"${asking ? ' style="font-weight:800"' : ""}>${asking ? "متأكد؟ احذف" : "حذف"}</button>
@@ -826,6 +826,15 @@ function renderAdd() {
       value="${state.amount || ""}" placeholder="120" aria-describedby="amountHint">
     <span class="unit">${curLabel()}</span>
   </div>
+  ${(() => {
+    const rs = Store.rates();
+    const codes = Object.keys(rs).filter((c) => rs[c] > 0);
+    if (!codes.length) return "";
+    return `<select class="input" id="expCurrency" aria-label="عملة المصروف" style="margin-top:8px">
+      <option value="">${curLabel()} (الأساسية)</option>
+      ${codes.map((c) => `<option value="${c}">${c} — ١ = ${fmt(rs[c])} ${curLabel()}</option>`).join("")}
+    </select>`;
+  })()}
   <div id="amountHint" class="due" style="font-size:13.5px;color:var(--ink-soft);margin-top:6px">المثال: ${q.example}</div>
 
   <div class="field-label">التصنيف</div>
@@ -3359,6 +3368,20 @@ function renderSettings() {
     </div>
   </div>
 
+  <div class="section-title"><h2>أسعار الصرف (يدوي)</h2></div>
+  <div class="card form-card">
+    <p class="due">سعر ثابت بتكتبه إنت — بلا API وبلا إنترنت. بيتحفظ على الجهاز وبيستخدم في تحويل المبالغ الأجنبية للعملة الأساسية (${curLabel()}).</p>
+    <div class="form-row">
+      <label>دولار (USD) <input class="field-input" id="rateUSD" type="number" min="0" step="0.01" inputmode="decimal" placeholder="مثال: 48.5" value="${Store.rates().USD || ""}"></label>
+      <label>ريال سعودي (SAR) <input class="field-input" id="rateSAR" type="number" min="0" step="0.01" inputmode="decimal" placeholder="مثال: 12.9" value="${Store.rates().SAR || ""}"></label>
+    </div>
+    <div class="form-row">
+      <label>درهم (AED) <input class="field-input" id="rateAED" type="number" min="0" step="0.01" inputmode="decimal" placeholder="مثال: 13.2" value="${Store.rates().AED || ""}"></label>
+      <label>&nbsp;<button class="btn" id="saveRatesBtn" type="button">حفظ الأسعار</button></label>
+    </div>
+    <p class="due" id="ratesNote">${(() => { const r = Store.rates(); const parts = ["USD", "SAR", "AED"].filter((c) => r[c]).map((c) => `١ ${c} = ${fmt(r[c])} ${curLabel()}`); return parts.length ? parts.join(" • ") : "مفيش أسعار مسجلة — الأرقام دي اختيارية."; })()}</p>
+  </div>
+
   <div class="section-title"><h2>المزامنة بين الأجهزة</h2></div>
   <div class="card form-card" id="crossSyncCard">
     <p class="due">نفس كود العيلة والـPIN على أي جهاز = نفس البيانات. أي تعديل وانت أوفلاين بيتسجل هنا وبيتزامن أول ما النت يرجع؛ ولو جهازين عدّلوا نفس الحاجة، الأحدث بيكسب والتاني بياخد نسخة السيرفر.</p>
@@ -4527,6 +4550,15 @@ function bindScreenEvents(route) {
       const btn = $(sel);
       if (btn) btn.addEventListener("click", () => { Store.setDensity(mode); applyDensity(); toast(msg); showScreen("settings"); });
     });
+    const saveRates = $("#saveRatesBtn");
+    if (saveRates) saveRates.addEventListener("click", () => {
+      ["USD", "SAR", "AED"].forEach((c) => {
+        const el = $("#rate" + c);
+        if (el) Store.setRate(c, el.value);
+      });
+      toast("اتحفظت أسعار الصرف");
+      showScreen("settings");
+    });
     const saveProfile = $("#saveProfileBtn");
     if (saveProfile) saveProfile.addEventListener("click", () => {
       const sal = Math.max(0, parseInt($("#setSalary").value, 10) || 0);
@@ -5376,14 +5408,23 @@ function bindScreenEvents(route) {
       const walletSel = $("#walletSelect");
       const wBefore = walletSel ? Store.walletById(walletSel.value) : null;
       const overWallet = wBefore && v > wBefore.balance;
-      Store.addExpense(v, state.category, receiptDate, walletSel ? { walletId: walletSel.value } : undefined);
+      const curSel = $("#expCurrency");
+      const curCode = curSel ? curSel.value : "";
+      let baseAmount = v;
+      if (curCode) {
+        const conv = Store.convertToBase(v, curCode);
+        if (conv == null) { toast("سعر الصرف مش متسجل — سجّله من الإعدادات الأول"); return; }
+        baseAmount = Math.round(conv);
+      }
+      Store.addExpense(baseAmount, state.category, receiptDate, Object.assign({ walletId: walletSel ? walletSel.value : undefined }, curCode ? { currency: curCode, amountOriginal: v } : {}));
       receiptDate = null;
       state.amount = 0;
       const bs = Store.budgetStatus(state.category);
       const bNote = bs.state === "over" ? ` — تجاوزت حد ${state.category}` : bs.state === "near" ? ` — اقتربت من حد ${state.category}` : "";
       const wNote = overWeekly ? ` — انتبه: أكبر من المتاح هذا الأسبوع (${fmt(availBefore)} ${curLabel()})` : "";
       const walNote = overWallet ? ` — من ${wBefore.name} (رصيدها ${fmt(wBefore.balance)} — سالب ${fmt(v - wBefore.balance)})` : "";
-      toast(`اتسجّل: ${fmt(v)} ${curLabel()} — ${state.category}${bNote}${wNote}${walNote}`);
+      const curNote = curCode ? ` — ${fmt(v)} ${curCode} = ${fmt(baseAmount)} ${curLabel()}` : "";
+      toast(`اتسجّل: ${fmt(baseAmount)} ${curLabel()} — ${state.category}${curNote}${bNote}${wNote}${walNote}`);
       showScreen("add");
     });
   }

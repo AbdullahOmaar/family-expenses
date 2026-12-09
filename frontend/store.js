@@ -1909,6 +1909,11 @@ const Store = {
       owner: (opts && opts.owner) || this.state.currentMember || "father",
       walletId
     };
+    // عملة أجنبية (0033): المبلغ الأساسي بيتخزن في amount، والأصلي في amountOriginal.
+    if (opts && opts.currency) {
+      e.currency = String(opts.currency);
+      e.amountOriginal = Number(opts.amountOriginal != null ? opts.amountOriginal : amount) || 0;
+    }
     const w = this.walletById(walletId);
     if (w) w.balance -= e.amount;
     if (w) this.state.lastWalletId = walletId;
@@ -2796,6 +2801,22 @@ const Store = {
   // ---------- الإعدادات + التأهيل (P2-12) ----------
   settings() { return this.state.settings || JSON.parse(JSON.stringify(SEED.settings)); },
 
+  // أسعار صرف ثابتة يدوية (0033) — بلا API وبلا إنترنت.
+  rates() { const s = this.settings(); return Object.assign({}, s.rates || {}); },
+  setRate(code, value) {
+    const v = Math.round((Number(value) || 0) * 1000) / 1000;
+    const rates = Object.assign({}, this.rates());
+    if (v > 0) rates[code] = v; else delete rates[code];
+    this.updateSettings({ rates });
+    return this.rates();
+  },
+  // بيحوّل مبلغ بعملة أجنبية للعملة الأساسية بسعر يدوي — لو السعر مش متسجل بيرجع null.
+  convertToBase(amount, code) {
+    const r = this.rates()[code];
+    if (!r) return null;
+    return Math.round((Number(amount) || 0) * r * 100) / 100;
+  },
+
   // كثافة العرض: مريح / مضغوط (0032)
   setDensity(d) {
     const v = d === "compact" ? "compact" : "cozy";
@@ -2830,6 +2851,14 @@ const Store = {
     if (patch.onboarded !== undefined) s.onboarded = !!patch.onboarded;
     if (patch.theme !== undefined && ["light", "dark", "auto"].includes(patch.theme)) s.theme = patch.theme;
     if (patch.density !== undefined && ["cozy", "compact"].includes(patch.density)) s.density = patch.density;
+    if (patch.rates !== undefined && patch.rates && typeof patch.rates === "object") {
+      const clean = {};
+      ["USD", "SAR", "AED"].forEach((c) => {
+        const v = Number(patch.rates[c]);
+        if (isFinite(v) && v > 0 && v < 100000) clean[c] = Math.round(v * 1000) / 1000;
+      });
+      s.rates = clean;
+    }
     if (patch.whatsappNumber !== undefined) s.whatsappNumber = String(patch.whatsappNumber).trim();
     if (patch.whatsappGroup !== undefined) s.whatsappGroup = String(patch.whatsappGroup).trim();
     this.save();
