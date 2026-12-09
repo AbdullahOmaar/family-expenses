@@ -532,6 +532,18 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     const wtext = w.eval("weekRemindersText(new Date())");
     check("نص تذكيرات الأسبوع جاهز", typeof wtext === "string" && wtext.includes("تذكيرات الأسبوع"), String(wtext).slice(0, 30));
 
+    // ---------- ٢٠) دونات توزيع المصاريف في التقرير ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.addExpense(600, "ترفيه", "2026-12-05", {});
+    Store.addExpense(400, "بقالة", "2026-12-06", {});
+    w.location.hash = "#/report";
+    showScreen("report");
+    const repTxt = d.getElementById("screen-report").textContent;
+    check("التقرير فيه قسم توزيع المصاريف", repTxt.includes("توزيع المصاريف"), "مفيش قسم");
+    check("الدونات فيه شرايح ملوّنة", d.querySelectorAll("#screen-report svg.donut circle").length >= 3, "شرايح ناقصة");
+    check("الأسطورة بتعرض التصنيف والنسبة", repTxt.includes("ترفيه") && repTxt.includes("% من الشهر"), "مفيش نسبة");
+
     // ---------- التقرير ----------
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
