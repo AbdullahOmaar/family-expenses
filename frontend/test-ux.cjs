@@ -41,7 +41,7 @@ check("مفيش رابط بلا هدف", deadAnchors.length === 0, deadAnchors.s
 // كل شاشة مذكورة في ROUTES ليها رسم
 const rb = appSrc.slice(appSrc.indexOf("const ROUTES = {"));
 const routes = [...rb.slice(0, rb.indexOf("};")).matchAll(/^\s{2}([a-z]+):\s*\{\s*el:\s*"([^"]+)"/gm)];
-check("عدد الشاشات ٢٩", routes.length === 29, String(routes.length));
+check("عدد الشاشات ٣٠", routes.length === 30, String(routes.length));
 
 
 // عبارات تدل إن الشاشة بتقول للمستخدم يعمل إيه لما مفيش بيانات
@@ -573,6 +573,29 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     w.location.hash = "#/seasonal";
     showScreen("seasonal");
     check("شاشة الموسمية فيها الحقل الجديد", d.querySelectorAll('#screen-seasonal input[type="date"]').length === 0, "لسه فيه date");
+
+    // ---------- الميزانية المشتركة ----------
+    Store.setSharedTotal(20000);
+    const sbIds = Store.state.members.map((m) => m.id);
+    sbIds.forEach((id, i) => Store.setAllocation(id, 1000 * (i + 1)));
+    const sbLast = sbIds[sbIds.length - 1];
+    const sbOthers = sbIds.slice(0, -1).reduce((a, id) => a + Store.allocationFor(id), 0);
+    const sbClamped = Store.setAllocation(sbLast, 99999);
+    check("النصيب مش بيتعدى الوعاء", sbClamped === 20000 - sbOthers, `${sbClamped} vs ${20000 - sbOthers}`);
+    check("الموزّع = الإجمالي ومفيش غير موزّع", Store.sharedAllocated() === 20000 && Store.sharedUnallocated() === 0, `${Store.sharedAllocated()}/${Store.sharedUnallocated()}`);
+    Store.setAllocation(sbLast, 1000);
+    check("تقليل النصيب بيرجّع الفرق لغير الموزّع", Store.sharedUnallocated() === 20000 - sbOthers - 1000, String(Store.sharedUnallocated()));
+    const sbSpent = Store.memberExpenses(sbIds[0], new Date()).reduce((a, e) => a + e.amount, 0);
+    const sbRow = Store.sharedRows(new Date()).find((r) => r.member.id === sbIds[0]);
+    check("مصروف الفرد متطابق مع صف الميزانية المشتركة", sbRow.spent === sbSpent, `${sbRow.spent} vs ${sbSpent}`);
+    check("حالة الصف محسوبة", ["ok", "near", "over", "none"].includes(sbRow.state), sbRow.state);
+    w.location.hash = "#/sharedbudget";
+    showScreen("sharedbudget");
+    check("شاشة الميزانية المشتركة فيها إجمالي ونصيب كل فرد", !!d.getElementById("sharedTotal") && !!d.querySelector("[data-share-for]"), "عناصر ناقصة");
+    const sbInput = d.querySelector("[data-share-for]");
+    sbInput.value = "777";
+    d.querySelector("[data-save-share]").click();
+    check("حفظ النصيب من الشاشة بيكتب في الحالة", Store.allocationFor(sbInput.dataset.shareFor) === 777, String(Store.allocationFor(sbInput.dataset.shareFor)));
 
     // ---------- التقرير ----------
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);

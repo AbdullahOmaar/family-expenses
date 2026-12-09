@@ -126,6 +126,12 @@ const Store = {
             if (!this.state.budgets || typeof this.state.budgets !== "object") {
               this.state.budgets = JSON.parse(JSON.stringify(SEED.budgets));
             }
+            if (!this.state.sharedBudget || typeof this.state.sharedBudget !== "object") {
+              this.state.sharedBudget = JSON.parse(JSON.stringify(SEED.sharedBudget));
+            }
+            if (!this.state.sharedBudget.allocations || typeof this.state.sharedBudget.allocations !== "object") {
+              this.state.sharedBudget.allocations = {};
+            }
             if (!Array.isArray(this.state.goals)) {
               this.state.goals = JSON.parse(JSON.stringify(SEED.goals));
             }
@@ -2125,6 +2131,64 @@ const Store = {
     this.state.budgets[category] = Math.max(0, Math.floor(limit) || 0);
     this.save();
     return this.state.budgets[category];
+  },
+
+  // ---------- الميزانية المشتركة (P3-1 — وعاء واحد + نصيب كل فرد) ----------
+  sharedBudget() { return this.state.sharedBudget || { total: 0, allocations: {} }; },
+
+  sharedTotal() { return Math.max(0, Math.floor(this.sharedBudget().total) || 0); },
+
+  allocationFor(memberId) {
+    const a = this.sharedBudget().allocations || {};
+    return Math.max(0, Math.floor(a[memberId]) || 0);
+  },
+
+  sharedAllocated() {
+    const a = this.sharedBudget().allocations || {};
+    return Object.keys(a).reduce((s, k) => s + Math.max(0, Math.floor(a[k]) || 0), 0);
+  },
+
+  sharedUnallocated() { return Math.max(0, this.sharedTotal() - this.sharedAllocated()); },
+
+  setSharedTotal(n) {
+    if (!this.state.sharedBudget) this.state.sharedBudget = { total: 0, allocations: {} };
+    this.state.sharedBudget.total = Math.max(0, Math.floor(n) || 0);
+    this.save();
+    return this.state.sharedBudget.total;
+  },
+
+  // النصيب لا يتعدى المتاح: الإجمالي ناقص أنصبة الآخرين.
+  setAllocation(memberId, n) {
+    if (!this.state.sharedBudget) this.state.sharedBudget = { total: 0, allocations: {} };
+    if (!this.state.sharedBudget.allocations) this.state.sharedBudget.allocations = {};
+    const a = this.state.sharedBudget.allocations;
+    const others = Object.keys(a)
+      .filter((k) => k !== memberId)
+      .reduce((s, k) => s + Math.max(0, Math.floor(a[k]) || 0), 0);
+    const cap = Math.max(0, this.sharedTotal() - others);
+    const v = Math.min(cap, Math.max(0, Math.floor(n) || 0));
+    a[memberId] = v;
+    this.save();
+    return v;
+  },
+
+  // صف لكل فرد: نصيبه، مصروفه الشهر، المتبقي، الحالة (ok/near/over/none).
+  sharedRows(today) {
+    const warn = this.settings().budgetWarnPct || 80;
+    return this.state.members.map((m) => {
+      const share = this.allocationFor(m.id);
+      const spent = this.memberExpenses(m.id, today).reduce((x, e) => x + e.amount, 0);
+      const pct = share ? Math.round((spent / share) * 100) : 0;
+      const state = !share ? "none" : pct >= 100 ? "over" : pct >= warn ? "near" : "ok";
+      return { member: m, share, spent, remaining: share - spent, pct, state };
+    });
+  },
+
+  sharedSummary(today) {
+    const rows = this.sharedRows(today);
+    const spent = rows.reduce((x, r) => x + r.spent, 0);
+    const allocated = this.sharedAllocated();
+    return { total: this.sharedTotal(), allocated, unallocated: this.sharedUnallocated(), spent, remaining: allocated - spent, rows };
   },
 
   // ---------- أهداف ادخار (P2-10 — تخصيص محلي فقط) ----------

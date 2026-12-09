@@ -313,6 +313,8 @@ function renderHome() {
       <div class="end"><div class="amount num">${fmt(b.spent)}</div><div class="due">من ${b.limit ? fmt(b.limit) : "—"}</div></div>
     </div>`).join("")}</div>
 
+  ${(() => { const s = Store.sharedSummary(today); return `<a class="card" href="#/sharedbudget" style="text-decoration:none"><div class="list-row"><span class="icon-tile">${icon("users")}</span><div class="grow"><div class="name">ميزانية العائلة المشتركة</div><div class="due">مصروف <span class="num">${fmt(s.spent)}</span> من موزّع <span class="num">${fmt(s.allocated)}</span>${s.unallocated > 0 ? ` • غير موزّع <span class="num">${fmt(s.unallocated)}</span>` : " • الكل موزّع"}</div></div></div></a>`; })()}
+
   ${goalsSection}
 
   ${Store.backupOverdue() ? `<div class="card" style="border:2px solid var(--blue-dark)">
@@ -2449,6 +2451,56 @@ function renderBudgets() {
   ${cards}`;
 }
 
+/* ---------- 11ب) الميزانية المشتركة (P3-1) ---------- */
+function sharedShareHtml(r) {
+  if (r.state === "over") return `<span class="budget-state-over">تجاوز نصيبه بـ <span class="num">${fmt(r.spent - r.share)}</span> ${curLabel()} — التسجيل مش متوقف</span>`;
+  if (r.state === "near") return `<span class="budget-state-near">قرب نصيبه — صرف <span class="num">${fmt(r.spent)}</span> من <span class="num">${fmt(r.share)}</span> (<span class="num">${r.pct}%</span>)</span>`;
+  if (r.state === "none") return `بلا نصيب من الوعاء — حدد نصيباً لو عايز متابعة`;
+  return `متبقي <span class="num">${fmt(r.share - r.spent)}</span> ${curLabel()} من نصيبه`;
+}
+
+function renderSharedBudget() {
+  const s = Store.sharedSummary(new Date());
+  const rows = s.rows.map((r) => `<div class="card">
+      <div class="list-row">
+        <span class="icon-tile">${icon("users")}</span>
+        <div class="grow"><div class="name">${esc(r.member.name)}</div><div class="due">${sharedShareHtml(r)}</div></div>
+        <div class="end"><div class="amount num">${fmt(r.spent)}</div><div class="due">من ${r.share ? fmt(r.share) : "—"}</div></div>
+      </div>
+      ${budgetBarHtml({ state: r.state, limit: r.share, spent: r.spent, pct: r.pct })}
+      <div class="form-row" style="margin-top:10px">
+        <label>نصيب ${esc(r.member.name)} من الوعاء (${curLabel()})
+          <input class="field-input" type="number" min="0" value="${r.share}" data-share-for="${r.member.id}">
+        </label>
+      </div>
+      <div class="btn-row wrap"><button class="btn secondary" data-save-share="${r.member.id}" type="button">حفظ النصيب</button></div>
+    </div>`).join("");
+
+  return `
+  <header class="app-header">
+    <button class="icon-btn" data-go="home" type="button" aria-label="رجوع للرئيسية">${icon("back")}</button>
+    <div class="title-block"><h1>ميزانية العائلة المشتركة</h1><div class="sub">وعاء واحد للشهر — لكل فرد نصيب، ومصروفه بيتخصم من نصيبه</div></div>
+  </header>
+
+  <div class="card">
+    <div class="list-row">
+      <span class="icon-tile">${icon("wallet")}</span>
+      <div class="grow"><div class="name">وعاء الشهر</div><div class="due">مصروف <span class="num">${fmt(s.spent)}</span> من موزّع <span class="num">${fmt(s.allocated)}</span></div></div>
+      <div class="end"><div class="amount num">${fmt(s.total)}</div><div class="due">الإجمالي</div></div>
+    </div>
+    <div class="form-row" style="margin-top:10px">
+      <label>إجمالي الميزانية المشتركة (${curLabel()})
+        <input class="field-input" type="number" min="0" id="sharedTotal" value="${s.total}">
+      </label>
+    </div>
+    <div class="btn-row wrap"><button class="btn" id="saveSharedTotal" type="button">حفظ الإجمالي</button></div>
+    <div class="filter-note">موزّع <span class="num">${fmt(s.allocated)}</span> • غير موزّع <span class="num">${fmt(s.unallocated)}</span> • متبقي بعد المصروف <span class="num">${fmt(s.remaining)}</span> ${curLabel()}</div>
+  </div>
+
+  <p class="due">النصيب حد تخطيطي: لو فرد صرف أكتر من نصيبه التطبيق بيوضّح كده وما بيمنعش التسجيل. تقليل نصيب فرد بيرجّع الفرق لغير الموزّع.</p>
+  ${rows}`;
+}
+
 /* ---------- 11) أهداف ادخار (P2-10) ---------- */
 function goalBarHtml(p) {
   const pctW = Math.min(100, p.pct);
@@ -3212,6 +3264,7 @@ const ROUTES = {
   roles: { el: "screen-roles", render: renderRoles, title: "مصاريف العيلة والفواتير — أدوار العائلة" },
   members: { el: "screen-members", render: renderMembers, title: "مصاريف العيلة والفواتير — أفراد الأسرة" },
   budgets: { el: "screen-budgets", render: renderBudgets, title: "مصاريف العيلة والفواتير — ميزانيات الشهر" },
+  sharedbudget: { el: "screen-sharedbudget", render: renderSharedBudget, title: "مصاريف العيلة والفواتير — ميزانية العائلة المشتركة" },
   goals: { el: "screen-goals", render: renderGoals, title: "مصاريف العيلة والفواتير — أهداف الادخار" },
   gold: { el: "screen-gold", render: renderGold, title: "مصاريف العيلة والفواتير — الذهب" },
   sms: { el: "screen-sms", render: renderSms, title: "مصاريف العيلة والفواتير — رسائل البنك" },
@@ -3255,7 +3308,7 @@ const ROUTE_TAB = {
   seasonal: "home", requests: "home", freed: "home", wallets: "home",
   calendar: "home", subscriptions: "home", zakat: "home", debtplan: "home", expenses: "home",
   search: "home",
-  search: "home"
+  search: "home", sharedbudget: "home"
 };
 function navTabForRoute(route, obligation) {
   if (route === "obligation") {
@@ -3582,6 +3635,27 @@ function bindScreenEvents(route) {
       Store.setBudget(cat, v);
       toast(`اتحفظ حد ${cat}: ${fmt(v)} ${curLabel()}`);
       showScreen("budgets");
+    }));
+  }
+
+  if (route === "sharedbudget") {
+    const saveTotal = document.getElementById("saveSharedTotal");
+    if (saveTotal) saveTotal.addEventListener("click", () => {
+      const inp = document.getElementById("sharedTotal");
+      const v = inp ? Math.max(0, parseInt(inp.value, 10) || 0) : 0;
+      Store.setSharedTotal(v);
+      toast(`اتحفظ إجمالي الميزانية المشتركة: ${fmt(v)} ${curLabel()}`);
+      showScreen("sharedbudget");
+    });
+    $$("[data-save-share]").forEach((b) => b.addEventListener("click", () => {
+      const id = b.dataset.saveShare;
+      const card = b.closest(".card");
+      const input = card ? card.querySelector("[data-share-for]") : null;
+      const want = input ? Math.max(0, parseInt(input.value, 10) || 0) : 0;
+      const got = Store.setAllocation(id, want);
+      const nm = Store.memberById(id) ? Store.memberById(id).name : id;
+      toast(got < want ? `النصيب اتحدد بـ${fmt(got)} ${curLabel()} — الباقي من الوعاء مش كفاية` : `اتحفظ نصيب ${nm}: ${fmt(got)} ${curLabel()}`);
+      showScreen("sharedbudget");
     }));
   }
 
