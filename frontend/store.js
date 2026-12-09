@@ -1787,6 +1787,22 @@ const Store = {
         });
       }
     }
+    // الفواتير المتكررة: كل حدوث جوه الشهر بيتحسب كالتزام مستحق في يومه.
+    for (const b of this.recurringBills()) {
+      if (b.active === false) continue;
+      for (let k = 0; k < 240; k++) {
+        const d = this.recurringOccurrence(b, k);
+        if (d.getFullYear() > year || (d.getFullYear() === year && d.getMonth() > month)) break;
+        if (!inMonth(d)) continue;
+        const posted = String(b.lastPosted || "").slice(0, 10) >= isoDay(d);
+        const overdue = !posted && d < cur;
+        out.push({
+          day: d.getDate(), kind: "obligation", type: "due", recurring: true,
+          obligationId: b.id, name: b.name, amount: Number(b.amount) || 0,
+          status: posted ? "paid" : overdue ? "overdue" : "due", overdue, due: isoDay(d)
+        });
+      }
+    }
     for (const r of this.state.receivables) {
       if (r.status !== "open") continue;
       const due = parseDue(r.due, year);

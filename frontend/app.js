@@ -1393,7 +1393,7 @@ function renderCalendar() {
     const member = Store.currentMemberObj();
     const isFather = member && member.role === "father";
     const row = (it) => {
-      const kindLabel = it.kind === "obligation" ? "التزام" : it.kind === "receivable" ? "مستحق لك" : it.kind === "gamaya-payout" ? "قبض الجمعية" : it.kind === "seasonal" ? "موسمي" : "تذكير موسمي";
+      const kindLabel = it.recurring ? "فاتورة متكررة" : it.kind === "obligation" ? "التزام" : it.kind === "receivable" ? "مستحق لك" : it.kind === "gamaya-payout" ? "قبض الجمعية" : it.kind === "seasonal" ? "موسمي" : "تذكير موسمي";
       const typeLabel = it.type === "payout" ? "قبض" : it.type === "reminder" ? `تذكير (قبل ${it.reminderDays} يوم)` : "مستحق";
       let statusLabel;
       if (it.status === "paid") statusLabel = "مدفوع";
@@ -1404,7 +1404,7 @@ function renderCalendar() {
         const n = o ? Store.overdueDays(o, today) : r ? Store.receivableOverdueDays(r, today) : 0;
         statusLabel = `متأخر ${n} يوم`;
       } else statusLabel = "غير مدفوع";
-      const payBtn = isFather && it.kind === "obligation" && it.status !== "paid"
+      const payBtn = isFather && it.kind === "obligation" && !it.recurring && it.status !== "paid"
         ? `<button class="btn small" data-cal-pay="${it.obligationId}" type="button">تم الدفع</button>` : "";
       const recBtn = isFather && it.kind === "receivable"
         ? `<button class="btn small" data-cal-rec="${it.receivableId}" type="button">تم الاستلام</button>` : "";

@@ -686,6 +686,21 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     const manual = Store.postRecurringNow(rb.id, rt);
     check("تسجيل القادم يدوياً بضغطة", !!manual && manual.date === "2027-01-05", manual ? manual.date : "null");
 
+    // ---------- ٢٤) الفواتير المتكررة في تقويم الدفع ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.addObligation({ kind: "bill", name: "النت", amount: 350, category: "فواتير", cycle: "monthly", day: 11, startDate: "2026-11-11", autoPost: false, active: true, status: "due", icon: "bolt" });
+    const calItems = Store.calendarItems(2026, 11, rt); // ديسمبر 2026
+    const recCal = calItems.filter((x) => x.recurring && x.name === "النت");
+    check("الفاتورة المتكررة ظاهرة في التقويم", recCal.length === 1 && recCal[0].day === 11, JSON.stringify(recCal.map((x) => x.day)));
+    check("مبلغها صح في التقويم", recCal.length === 1 && recCal[0].amount === 350, recCal.length ? String(recCal[0].amount) : "مفيش");
+    w.eval("calYear = 2026; calMonth = 11; calDay = 11");
+    w.location.hash = "#/calendar";
+    showScreen("calendar");
+    const calTxt = d.getElementById("screen-calendar").textContent;
+    check("شاشة التقويم بتعرضها", calTxt.includes("النت"), "مش ظاهرة");
+    check("التقويم بيميزها كفاتورة متكررة", calTxt.includes("فاتورة متكررة"), "مفيش تمييز");
+
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
     if (fails.length > 40) console.log(`  … و${fails.length - 40} كمان`);
