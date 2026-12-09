@@ -341,6 +341,35 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
       }
     }
 
+    // ---------- ٩) بحث وفلترة إدارة الالتزامات ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    check("بحث الالتزامات بالاسم", Store.searchObligations({ q: "الكهرباء" }).length === 1, String(Store.searchObligations({ q: "الكهرباء" }).length));
+    check("بحث الالتزامات بالجهة", Store.searchObligations({ q: "ValU" }).length === 1, String(Store.searchObligations({ q: "ValU" }).length));
+    check("فلترة الالتزامات بالنوع", (() => { const l = Store.searchObligations({ kind: "bill" }); return l.length > 0 && l.every((o) => o.kind === "bill"); })(), "غلط");
+    check("بحث التزامات بلا نتيجة بيرجّع فاضي", Store.searchObligations({ q: "zzz" }).length === 0, "فيه نتائج");
+    const pastOb = Store.addObligation({ kind: "bill", name: "فاتورة قديمة للفحص", amount: 10, due: "2026-12-01" });
+    const futureOb = Store.addObligation({ kind: "bill", name: "فاتورة جاية للفحص", amount: 10, due: "2026-12-25" });
+    const od = Store.searchObligations({ overdueOnly: true, today: new Date("2026-12-09T00:00:00") });
+    check("فلتر «متأخر بس» بيشيل غير المتأخر", od.some((o) => o.id === pastOb.id) && !od.some((o) => o.id === futureOb.id), JSON.stringify(od.map((o) => o.name)));
+    Store.deleteObligation(pastOb.id);
+    Store.deleteObligation(futureOb.id);
+
+    w.location.hash = "#/manage";
+    showScreen("manage");
+    check("شاشة الإدارة فيها بحث وفلتر نوع", !!d.getElementById("manageSearch") && !!d.getElementById("manageKindSel"), "ناقص عنصر");
+    w.eval('manageQuery = "الكهرباء"');
+    showScreen("manage");
+    const mTxt = d.getElementById("screen-manage").textContent;
+    check("البحث بيفلتر صفوف الإدارة", mTxt.includes("الكهرباء") && !mTxt.includes("قسط التلاجة"), "الفلتر مش شغال");
+    w.eval('manageQuery = "zzz"');
+    showScreen("manage");
+    check("حالة فاضية لما مفيش نتائج", d.getElementById("screen-manage").textContent.includes("مفيش نتائج"), "مفيش رسالة");
+    w.eval('manageQuery = ""');
+    w.eval('manageKind = ""');
+    w.eval('manageOnlyOverdue = false');
+    showScreen("manage");
+
     // ---------- التقرير ----------
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));

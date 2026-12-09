@@ -1667,6 +1667,22 @@ const Store = {
     return e;
   },
 
+  // بحث وفلترة في الالتزامات (شاشة #/manage): نص حر + نوع + متأخر بس.
+  searchObligations(opts) {
+    const o = opts || {};
+    const q = String(o.q || "").trim().toLowerCase();
+    const today = o.today || new Date();
+    return this.obligations().filter((x) => {
+      if (o.kind && x.kind !== o.kind) return false;
+      if (o.overdueOnly && !this.isOverdue(x, today)) return false;
+      if (q) {
+        const hay = [x.name, x.entity, x.child, x.term, x.toWhom, x.repay, x.due, x.kind].join(" ").toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+  },
+
   // ---------- سجل المصاريف: شهور وفلترة وإجماليات (شاشة #/expenses) ----------
   // الشهور اللي فيها مصاريف، الأحدث الأول — "YYYY-MM".
   expenseMonths() {

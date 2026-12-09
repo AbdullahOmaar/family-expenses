@@ -714,6 +714,11 @@ let expWalletFilter = "";
 let expOwnerFilter = "";
 let expEditRow = null;      // صف في وضع التعديل داخل السجل
 let expUndo = null;         // آخر مصروف اتحذف — للتراجع
+
+/* ---------- إدارة الالتزامات (#/manage) — بحث وفلترة ---------- */
+let manageQuery = "";
+let manageKind = "";
+let manageOnlyOverdue = false;
 let editSeaId = null;   // خطة موسمية في وضع التعديل
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
@@ -733,8 +738,10 @@ function kindFields(o) {
 function renderManage() {
   const today = new Date();
   const kinds = ["installment", "school", "bill", "subscription", "gamaya", "debt", "rent"];
+  const all = Store.obligations();
+  const filtered = Store.searchObligations({ q: manageQuery, kind: manageKind, overdueOnly: manageOnlyOverdue, today });
   const sections = kinds.map((k) => {
-    const list = Store.obligations().filter((o) => o.kind === k);
+    const list = filtered.filter((o) => o.kind === k);
     if (!list.length) return "";
     const rows = list.map((o) => {
       const del = confirmDeleteId === o.id;
@@ -765,7 +772,21 @@ function renderManage() {
     <button class="icon-btn" data-go="home" type="button" aria-label="رجوع للرئيسية">${icon("back")}</button>
     <div class="title-block"><h1>إدارة الالتزامات</h1><div class="sub">الأنواع السبعة — إضافة وتعديل وحذف</div></div>
   </header>
-  ${sections}
+  <div class="card form-card">
+    <div class="form-row">
+      <label>بحث
+        <input class="field-input" type="text" id="manageSearch" value="${esc(manageQuery)}" placeholder="اسم الالتزام أو الجهة">
+      </label>
+      <label>النوع
+        <select class="input" id="manageKindSel"><option value="">كل الأنواع</option>${kinds.map((k) => `<option value="${k}"${k === manageKind ? " selected" : ""}>${KIND_LABELS[k]}</option>`).join("")}</select>
+      </label>
+    </div>
+    <div class="btn-row"><button class="btn ${manageOnlyOverdue ? "" : "secondary"}" id="manageOverdueBtn" type="button">${manageOnlyOverdue ? "متأخر بس ✓" : "متأخر بس"}</button></div>
+    <p class="due">المعروض: ${filtered.length} من ${all.length}</p>
+  </div>
+  ${filtered.length
+    ? sections
+    : `<div class="card"><p class="due" style="padding:8px 4px">مفيش نتائج مطابقة للفلتر — امسح الفلتر أو ضيف التزام جديد.</p><div class="btn-row"><button class="btn secondary" data-clear-manage type="button">امسح الفلتر</button></div></div>`}
   ${manageForm.open ? renderManageForm() : `<button class="btn" id="openFormBtn" type="button">+ إضافة التزام</button>`}`;
 }
 
@@ -3037,6 +3058,23 @@ function bindScreenEvents(route) {
       manageForm = { open: true, editingId: null, kind: "installment" };
       showScreen("manage");
     });
+
+    const mSearch = $("#manageSearch");
+    if (mSearch) mSearch.addEventListener("input", () => {
+      manageQuery = mSearch.value;
+      showScreen("manage");
+      const again = $("#manageSearch");
+      if (again && again.focus) {
+        again.focus();
+        try { again.setSelectionRange(again.value.length, again.value.length); } catch (e) { /* مش مدعوم */ }
+      }
+    });
+    const mKind = $("#manageKindSel");
+    if (mKind) mKind.addEventListener("change", () => { manageKind = mKind.value; showScreen("manage"); });
+    const mOver = $("#manageOverdueBtn");
+    if (mOver) mOver.addEventListener("click", () => { manageOnlyOverdue = !manageOnlyOverdue; showScreen("manage"); });
+    const mClear = $("[data-clear-manage]");
+    if (mClear) mClear.addEventListener("click", () => { manageQuery = ""; manageKind = ""; manageOnlyOverdue = false; showScreen("manage"); });
 
     $$("[data-toggle-paid]").forEach((b) => b.addEventListener("click", () => {
       const o = Store.togglePaid(b.dataset.togglePaid);
