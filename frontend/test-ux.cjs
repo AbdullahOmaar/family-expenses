@@ -1042,6 +1042,30 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("رجوع للكل بيرجّع الصفوف", d.getElementById("screen-roles").textContent.indexOf("هدف جديد") !== -1, "الصفوف مرجعتش");
     Store.reset();
 
+    // ---------- ٣٤) تصدير ومسح سجل التغييرات (0038) ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.addExpense(150, "بقالة", "2026-12-07", {});
+    const logCsv = Store.changeLogCsv();
+    check("CSV فيه رأس الأعمدة", logCsv.indexOf('"التاريخ","الفرد","الدور","القسم","التغيير"') !== -1, logCsv.slice(0, 40));
+    check("CSV فيه سطر المصروف", logCsv.indexOf("بقالة") !== -1 && logCsv.indexOf("أبو كريم") !== -1, "ناقص");
+    check("CSV فيه BOM و CRLF", logCsv.charCodeAt(0) === 0xFEFF && logCsv.indexOf("\r\n") !== -1, "ترميز ناقص");
+    Store.logChange("expenses", 'مصروف "خاص"');
+    check("CSV بيهرّب علامة التنصيص", Store.changeLogCsv().indexOf('""خاص""') !== -1, "مش مهروب");
+    w.eval("chgClearArm = false");
+    w.location.hash = "#/roles";
+    showScreen("roles");
+    check("زرار تصدير السجل موجود", !!d.getElementById("chgCsvBtn"), "مفيش");
+    check("المسح محتاج تأكيد أولاً", !!d.querySelector('[data-chg-clear="1"]') && !d.querySelector('[data-chg-clear-ok="1"]'), "التأكيد ظاهر بدري");
+    d.querySelector('[data-chg-clear="1"]').click();
+    check("بعد الضغط بيطلب تأكيد", !!d.querySelector('[data-chg-clear-ok="1"]'), "مفيش تأكيد");
+    d.querySelector('[data-chg-clear-cancel="1"]').click();
+    check("الإلغاء بيرجع من غير مسح", Store.changeLog().length >= 1 && !d.querySelector('[data-chg-clear-ok="1"]'), "اتمسح");
+    d.querySelector('[data-chg-clear="1"]').click();
+    d.querySelector('[data-chg-clear-ok="1"]').click();
+    check("المسح بيسيب أثر واحد", Store.changeLog().length === 1 && String(Store.changeLog()[0].text).indexOf("تم مسح") !== -1, JSON.stringify(Store.changeLog().length));
+    Store.reset();
+
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
     if (fails.length > 40) console.log(`  … و${fails.length - 40} كمان`);

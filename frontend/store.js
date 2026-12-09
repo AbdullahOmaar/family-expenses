@@ -2341,6 +2341,32 @@ const Store = {
 
   recentChanges(n) { return this.changeLog().slice(0, Math.max(0, Math.floor(n) || 5)); },
 
+  // تصدير السجل CSV (0038) — بنفس أسلوب تصدير البيانات (BOM عشان Excel عربي).
+  changeLogCsv() {
+    const roleLabels = { father: "الأب", mother: "الأم", kids: "الأولاد" };
+    const areaLabels = { expenses: "مصروفات", bills: "فواتير", budgets: "ميزانيات", goals: "أهداف", settings: "صلاحيات" };
+    const cell = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+    const rows = [["التاريخ", "الفرد", "الدور", "القسم", "التغيير"]];
+    this.changeLog().forEach((c) => {
+      rows.push([
+        c.at ? String(c.at).slice(0, 16).replace("T", " ") : "",
+        c.memberName || "",
+        roleLabels[c.role] || c.role || "",
+        areaLabels[c.area] || c.area || "",
+        c.text || ""
+      ]);
+    });
+    return "\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+  },
+
+  // مسح السجل: بيفضل سطر واحد بيقول إن السجل اتمسح (أثر واضح).
+  clearChangeLog() {
+    this.state.changeLog = [];
+    this.logChange("settings", "تم مسح سجل التغييرات");
+    this.save();
+    return this.changeLog();
+  },
+
   // رؤية الدور: ما الذي يراه كل دور؟ (تُحسب من الصلاحية — الدور يحددها افتراضياً)
   roleView(role) {
     const r = role || this.state.role;

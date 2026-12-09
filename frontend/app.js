@@ -2497,6 +2497,7 @@ function renderExpenses() {
 
 // فلتر سجل التغييرات (0037) — الحالة على مستوى الشاشة، مش محفوظة.
 let changeLogFilter = "all";
+let chgClearArm = false; // تأكيد مسح السجل في مكانه (0038)
 const CHANGE_LOG_AREAS = [
   { id: "all", label: "الكل" },
   { id: "expenses", label: "مصروفات" },
@@ -2574,6 +2575,9 @@ function renderRoles() {
   const logCard = logShown.length
     ? `<div class="section-title"><h2>آخر التغييرات</h2><span class="chip">${logShown.length}</span></div>
   <div class="card tight" style="padding:10px 12px"><div class="btn-row wrap" role="group" aria-label="فلتر سجل التغييرات">${filterChips}</div></div>
+  ${chgClearArm
+    ? `<div class="card tight" style="padding:10px 12px"><div class="list-row" style="padding:0"><div class="grow"><div class="name">متأكد تمسح السجل؟</div><div class="due">هيتشال كل التغييرات ويفضل سطر واحد إن السجل اتمسح.</div></div></div><div class="btn-row wrap"><button class="btn" data-chg-clear-ok="1" type="button">أيوه امسح</button><button class="btn secondary" data-chg-clear-cancel="1" type="button">إلغاء</button></div></div>`
+    : `<div class="btn-row wrap"><button class="btn secondary" id="chgCsvBtn" type="button">تصدير السجل CSV</button><button class="btn secondary" data-chg-clear="1" type="button">مسح السجل</button></div>`}
   <div class="card tight">${logShown.map((c) => `<div class="list-row"><span class="icon-tile">${icon("clock")}</span><div class="grow"><div class="name">${esc(c.text)}</div><div class="due">${esc(c.memberName || "—")}${c.role ? ` • ${ROLE_LABELS[c.role] || ""}` : ""} • ${changeWhen(c.at)}</div></div></div>`).join("")}</div>`
     : `<div class="section-title"><h2>آخر التغييرات</h2></div>
   <div class="card tight" style="padding:10px 12px"><div class="btn-row wrap" role="group" aria-label="فلتر سجل التغييرات">${filterChips}</div></div>
@@ -3811,6 +3815,17 @@ function showScreen(route) {
   updateNavBadges();
 }
 
+// تصدير سجل التغييرات CSV (0038)
+function exportChangeLogCsv() {
+  const blob = new Blob([Store.changeLogCsv()], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const el = document.createElement("a");
+  el.href = url;
+  el.download = "change-log-" + isoDay(new Date()) + ".csv";
+  el.click();
+  URL.revokeObjectURL(url);
+}
+
 /* ---------- تصدير نسخة احتياطية (ملف JSON) — مشترك بين اللوحة وشاشة الأمان ---------- */
 function exportBackupFile() {
   const blob = new Blob([Store.exportData()], { type: "application/json" });
@@ -4115,6 +4130,11 @@ function bindScreenEvents(route) {
   }
 
   if (route === "roles") {
+    const csvBtn = $("#chgCsvBtn");
+    if (csvBtn) csvBtn.addEventListener("click", () => exportChangeLogCsv());
+    $$("[data-chg-clear]").forEach((b) => b.addEventListener("click", () => { chgClearArm = true; showScreen("roles"); }));
+    $$("[data-chg-clear-ok]").forEach((b) => b.addEventListener("click", () => { Store.clearChangeLog(); chgClearArm = false; showScreen("roles"); }));
+    $$("[data-chg-clear-cancel]").forEach((b) => b.addEventListener("click", () => { chgClearArm = false; showScreen("roles"); }));
     $$("[data-chg-filter]").forEach((b) => b.addEventListener("click", () => {
       changeLogFilter = b.dataset.chgFilter || "all";
       showScreen("roles");
