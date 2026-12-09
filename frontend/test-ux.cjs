@@ -1,4 +1,4 @@
-// فحص تجربة الاستخدام لكل الشاشات (٢٧) — يمشي عليها كمستخدم حقيقي:
+// فحص تجربة الاستخدام لكل الشاشات (٢٨) — يمشي عليها كمستخدم حقيقي:
 //   ١) مفيش زرار أو رابط ميت: كل زرار في الشاشات له معالج، وكل رابط له هدف.
 //   ٢) الإضافة والتعديل والحذف شغالين فعلًا، والحالة بترجع زي ما كانت بعد الحذف.
 //   ٣) الشاشة الفاضية بتقول للمستخدم يعمل إيه (مش بتطلع فاضية).
@@ -41,7 +41,7 @@ check("مفيش رابط بلا هدف", deadAnchors.length === 0, deadAnchors.s
 // كل شاشة مذكورة في ROUTES ليها رسم
 const rb = appSrc.slice(appSrc.indexOf("const ROUTES = {"));
 const routes = [...rb.slice(0, rb.indexOf("};")).matchAll(/^\s{2}([a-z]+):\s*\{\s*el:\s*"([^"]+)"/gm)];
-check("عدد الشاشات ٢٧", routes.length === 27, String(routes.length));
+check("عدد الشاشات ٢٨", routes.length === 28, String(routes.length));
 
 
 // عبارات تدل إن الشاشة بتقول للمستخدم يعمل إيه لما مفيش بيانات
@@ -254,6 +254,92 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     wl.balance = 0;
     Store.save();
     Store.deleteWallet(wl.id);
+
+    // ---------- ٨) سجل المصاريف: فلترة وإجماليات وتعديل وحذف وتراجع ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true }); // reset بيرجّع التأهيل مغلق، وshowScreen بيحوّل عليه
+    const wal0 = Store.wallets()[0];
+    const bStart = wal0.balance;
+    const e1 = Store.addExpense(100, "أكل وشرب", "2026-12-01", { walletId: wal0.id });
+    const e2 = Store.addExpense(250, "مواصلات", "2026-12-05", { walletId: wal0.id });
+    Store.addExpense(40, "أكل وشرب", "2026-11-20", { walletId: wal0.id });
+    check("سجل المصاريف: الشهور المتاحة الأحدث أولاً", JSON.stringify(Store.expenseMonths().slice(0, 2)) === JSON.stringify(["2026-12", "2026-11"]), JSON.stringify(Store.expenseMonths()));
+    const dec = Store.filterExpenses({ month: "2026-12" });
+    check("فلتر الشهر بيرجّع مصاريف الشهر بس", dec.length === 2 && dec.every((e) => String(e.date).slice(0, 7) === "2026-12"), dec.length + " صف");
+    check("الترتيب الأحدث أولاً داخل الشهر", String(dec[0].date) >= String(dec[1].date), dec.map((e) => e.date).join(","));
+    check("فلتر التصنيف", Store.filterExpenses({ category: "أكل وشرب" }).length === 2, String(Store.filterExpenses({ category: "أكل وشرب" }).length));
+    check("البحث بالتصنيف", Store.filterExpenses({ q: "مواصلات" }).length === 1, "مش 1");
+    check("البحث بالمبلغ", Store.filterExpenses({ q: "250" }).length === 1, "مش 1");
+    check("البحث باسم المحفظة", Store.filterExpenses({ q: wal0.name }).length === 3, "مش 3");
+    check("فلتر المحفظة", Store.filterExpenses({ walletId: wal0.id }).length === 3, "مش 3");
+    check("بحث بلا نتيجة بيرجّع فاضي", Store.filterExpenses({ q: "zzz" }).length === 0, "فيه نتائج");
+    const tt = Store.expenseTotals(dec);
+    check("إجمالي المعروض = عدد الصفوف ومجموعها", tt.count === 2 && tt.total === 350, JSON.stringify(tt));
+    const cats = Store.expenseCategoryTotals(dec);
+    check("إجمالي التصنيفات مرتب تنازلياً", cats.length === 2 && cats[0].total >= cats[1].total && cats[0].category === "مواصلات", JSON.stringify(cats));
+    check("مجموع التصنيفات = الإجمالي", cats.reduce((a, c) => a + c.total, 0) === tt.total, "مختلف");
+    const owners = Store.expenseOwnerTotals(Store.filterExpenses({}));
+    check("إجمالي كل فرد = الإجمالي الكلي", owners.reduce((a, o) => a + o.total, 0) === Store.expenseTotals(Store.filterExpenses({})).total, JSON.stringify(owners));
+    check("إجمالي كل فرد فيه الاسم", owners.length > 0 && owners.every((o) => o.name && o.name.length > 0), JSON.stringify(owners));
+    check("مفتاح الشهر اللي فات (مع تغيير السنة)", Store.previousMonthKey("2026-12") === "2026-11" && Store.previousMonthKey("2026-01") === "2025-12", Store.previousMonthKey("2026-01"));
+
+    // الصلاحية: الأم ترى مصاريفها هي بس — نفس قاعدة قائمة الأسبوع
+    Store.addExpense(70, "بيت", "2026-12-06", { walletId: wal0.id });
+    Store.setMember("mother");
+    const momList = Store.filterExpenses({ month: "2026-12" });
+    check("صلاحية: الأم ما تشوفش مصاريف الأب", momList.length === 0 || momList.every((e) => (e.owner || "father") === "mother"), "فيه صفوف للأب");
+    Store.setMember("father");
+
+    // الشاشة نفسها
+    w.location.hash = "#/expenses";
+    showScreen("expenses");
+    await sleep(30);
+    check("شاشة السجل فيها صفوف", !!d.querySelector("[data-exp2-edit]"), "مفيش صفوف");
+    check("شاشة السجل فيها فلتر شهر وبحث وتصدير", !!d.getElementById("expMonthSel") && !!d.getElementById("expSearch") && !!d.getElementById("expCsvBtn"), "ناقص عنصر");
+    check("مقارنة بالشهر اللي فات ظاهرة", d.getElementById("screen-expenses").textContent.includes("الشهر اللي فات"), "مفيش");
+    check("قسم «حسب الفرد» ظاهر للأب", d.getElementById("screen-expenses").textContent.includes("حسب الفرد"), "مفيش");
+    Store.setMember("mother");
+    showScreen("expenses");
+    check("الأم ما تشوفش «حسب الفرد»", !d.getElementById("screen-expenses").textContent.includes("حسب الفرد"), "ظاهر");
+    Store.setMember("father");
+    showScreen("expenses");
+    const csv = w.eval("expensesCSV")(Store.filterExpenses({ month: "2026-12" }));
+    const csvLines = csv.trim().split("\n");
+    check("CSV: سطر عناوين + سطر لكل مصروف", csvLines.length === Store.filterExpenses({ month: "2026-12" }).length + 1, String(csvLines.length));
+    check("CSV: بيبدأ بـ BOM لـ Excel العربي", csv.charCodeAt(0) === 0xFEFF, String(csv.charCodeAt(0)));
+    check("CSV: فيه التاريخ والمبلغ", csv.includes("2026-12-01") && csv.includes("100"), "ناقص");
+
+    // تعديل من الشاشة
+    w.eval('expEditRow = "' + e1.id + '"');
+    showScreen("expenses");
+    const amtField = d.getElementById("exp2-amount-" + e1.id);
+    check("فورم التعديل بيرسم بالقيمة الحالية", !!amtField && amtField.value === "100", amtField ? amtField.value : "مفيش فورم");
+    if (amtField) {
+      amtField.value = "130";
+      d.querySelector('[data-exp2-save="' + e1.id + '"]').dispatchEvent(new w.Event("click", { bubbles: true }));
+      const row = Store.state.expenses.find((x) => x.id === e1.id);
+      check("حفظ التعديل من الشاشة", !!row && row.amount === 130, row ? String(row.amount) : "مفيش صف");
+      check("التعديل بيخصم الفرق من المحفظة", wal0.balance === bStart - 490, String(wal0.balance));
+    }
+
+    // حذف بتأكيد + تراجع
+    const armBtn = d.querySelector('[data-exp2-del="' + e2.id + '"]');
+    if (armBtn) {
+      armBtn.dispatchEvent(new w.Event("click", { bubbles: true }));
+      const confirmBtn = d.querySelector('[data-exp2-del="' + e2.id + '"]');
+      check("الحذف بيطلب تأكيد أولاً", !!confirmBtn && Store.state.expenses.some((x) => x.id === e2.id), "اتحذف من أول ضغطة");
+      if (confirmBtn) confirmBtn.dispatchEvent(new w.Event("click", { bubbles: true }));
+      check("تأكيد الحذف بيشيل الصف", !Store.state.expenses.some((x) => x.id === e2.id), "لسه موجود");
+      check("الحذف بيرجّع المبلغ للمحفظة", wal0.balance === bStart - 240, String(wal0.balance));
+      const undoBtn = d.getElementById("expUndoBtn");
+      check("زرار التراجع ظاهر بعد الحذف", !!undoBtn, "مفيش");
+      if (undoBtn) {
+        undoBtn.dispatchEvent(new w.Event("click", { bubbles: true }));
+        check("التراجع بيرجّع المصروف", Store.state.expenses.some((x) => x.amount === 250 && x.category === "مواصلات"), "ما رجعش");
+        check("التراجع بيرجّع خصم المحفظة", wal0.balance === bStart - 490, String(wal0.balance));
+        check("زرار التراجع بيختفي بعد الاستخدام", !d.getElementById("expUndoBtn"), "لسه ظاهر");
+      }
+    }
 
     // ---------- التقرير ----------
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);

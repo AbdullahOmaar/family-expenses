@@ -1622,7 +1622,8 @@ const Store = {
       amount: Math.max(0, Math.floor(amount)),
       category: category || this.state.quickAdd.defaultCategory,
       date: date || isoDay(new Date()),
-      owner: this.state.currentMember || "father",
+      // opts.owner: يستخدمه التراجع في سجل المصاريف ليرجّع المصروف لصاحبه الأصلي.
+      owner: (opts && opts.owner) || this.state.currentMember || "father",
       walletId
     };
     const w = this.walletById(walletId);
@@ -1664,6 +1665,83 @@ const Store = {
     this.state.syncDeleted.push({ table: "expenses", id: e.id, updatedAt: new Date().toISOString() });
     this.save();
     return e;
+  },
+
+  // ---------- سجل المصاريف: شهور وفلترة وإجماليات (شاشة #/expenses) ----------
+  // الشهور اللي فيها مصاريف، الأحدث الأول — "YYYY-MM".
+  expenseMonths() {
+    const seen = {};
+    (this.state.expenses || []).forEach((e) => {
+      const m = String(e.date || "").slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(m)) seen[m] = true;
+    });
+    return Object.keys(seen).sort().reverse();
+  },
+
+  // فلترة المصاريف: شهر ("" = الكل)، نص بحث، تصنيف، محفظة، وفرد.
+  // الصلاحية: غير الأب يرى مصاريفه هو بس — نفس قاعدة قائمة الأسبوع في #/add.
+  filterExpenses(opts) {
+    const o = opts || {};
+    const me = this.currentMemberObj();
+    const q = String(o.q || "").trim().toLowerCase();
+    const rows = (this.state.expenses || []).filter((e) => {
+      if (o.month && String(e.date || "").slice(0, 7) !== o.month) return false;
+      if (o.category && e.category !== o.category) return false;
+      if (o.walletId && (e.walletId || "") !== o.walletId) return false;
+      if (o.owner && (e.owner || "father") !== o.owner) return false;
+      if (!o.owner && me && me.permission !== "all" && (e.owner || "father") !== me.id) return false;
+      if (q) {
+        const w = this.walletById(e.walletId);
+        const hay = [e.category, e.date, e.amount, w ? w.name : ""].join(" ").toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+    return rows.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  },
+
+  expenseTotals(list) {
+    const rows = Array.isArray(list) ? list : [];
+    return { count: rows.length, total: rows.reduce((a, e) => a + (Number(e.amount) || 0), 0) };
+  },
+
+  // مفتاح الشهر اللي قبل شهر معيّن ("YYYY-MM") — للمقارنة في سجل المصاريف.
+  previousMonthKey(m) {
+    const parts = String(m || "").split("-");
+    const y = Number(parts[0]);
+    const mo = Number(parts[1]);
+    if (!y || !mo) return "";
+    const d = new Date(y, mo - 2, 1);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+  },
+
+  // إجمالي كل تصنيف — الأكبر أولاً.
+  expenseCategoryTotals(list) {
+    const rows = Array.isArray(list) ? list : [];
+    const map = {};
+    rows.forEach((e) => {
+      const c = e.category || "غير مصنف";
+      if (!map[c]) map[c] = { category: c, total: 0, count: 0 };
+      map[c].total += Number(e.amount) || 0;
+      map[c].count += 1;
+    });
+    return Object.keys(map).map((k) => map[k]).sort((a, b) => b.total - a.total);
+  },
+
+  // إجمالي كل فرد — الأكبر أولاً (شاشة السجل: «مين صرف أكتر»).
+  expenseOwnerTotals(list) {
+    const rows = Array.isArray(list) ? list : [];
+    const map = {};
+    rows.forEach((e) => {
+      const id = e.owner || "father";
+      if (!map[id]) {
+        const m = this.memberById(id);
+        map[id] = { id, name: m ? m.name : id, total: 0, count: 0 };
+      }
+      map[id].total += Number(e.amount) || 0;
+      map[id].count += 1;
+    });
+    return Object.keys(map).map((k) => map[k]).sort((a, b) => b.total - a.total);
   },
 
   addObligation(data) {

@@ -347,6 +347,7 @@ function renderHome() {
     <a class="card hub-card" href="#/requests"><span class="icon-tile">${icon("users")}</span><div><div class="name">طلبات المصروف</div><div class="due">طلبات معلقة: ${Store.pendingRequests().length}</div></div></a>
     <a class="card hub-card" href="#/freed"><span class="icon-tile">${icon("wallet")}</span><div><div class="name">فلوس محررة</div><div class="due">تحرر شهرياً: ${fmt(Store.freedTotal())} ${curLabel()}</div></div></a>
     <a class="card hub-card" href="#/wallets"><span class="icon-tile">${icon("wallet")}</span><div><div class="name">محافظي</div><div class="due">إجمالي المحافظ: ${fmt(Store.walletsTotal())} ${curLabel()}</div></div></a>
+    <a class="card hub-card" href="#/expenses"><span class="icon-tile">${icon("chart")}</span><div><div class="name">سجل المصاريف</div><div class="due">${(() => { const t = Store.expenseTotals(Store.filterExpenses({ month: monthKey(new Date()) })); return `${t.count} مصروف هذا الشهر — ${fmt(t.total)} ${curLabel()}`; })()}</div></div></a>
     <a class="card hub-card" href="#/calendar"><span class="icon-tile">${icon("calendar")}</span><div><div class="name">تقويم الدفع</div><div class="due">الشهر كاملاً بنظرة واحدة</div></div></a>
     <a class="card hub-card" href="#/subscriptions"><span class="icon-tile">${icon("bell")}</span><div><div class="name">الاشتراكات</div><div class="due">الإجمالي الشهري: ${fmt(Store.subscriptionsMonthlyTotal())} ${curLabel()}</div></div></a>
     <a class="card hub-card" href="#/zakat"><span class="icon-tile">${icon("check")}</span><div><div class="name">حاسبة الزكاة</div><div class="due">${(() => { const z = Store.zakatCalc(); return z.due ? `زكاة مستحقة: ${fmt(z.zakat)} ${curLabel()}` : "لا زكاة مستحقة"; })()}</div></div></a>
@@ -704,6 +705,15 @@ let confirmDeleteId = null;
 let editRecId = null;   // مستحق في وضع التعديل
 let editExpId = null;   // مصروف في وضع التعديل
 let deleteExpId = null; // مصروف مستني تأكيد الحذف
+
+/* ---------- سجل المصاريف (#/expenses) — فلاتر محلية بلا كتابة في الحالة ---------- */
+let expMonth = null;        // null = أول فتح: آخر شهر فيه مصاريف؛ "" = كل الشهور
+let expQuery = "";
+let expCatFilter = "";
+let expWalletFilter = "";
+let expOwnerFilter = "";
+let expEditRow = null;      // صف في وضع التعديل داخل السجل
+let expUndo = null;         // آخر مصروف اتحذف — للتراجع
 let editSeaId = null;   // خطة موسمية في وضع التعديل
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
@@ -1843,6 +1853,119 @@ function renderReport() {
 }
 
 /* ---------- 8) أدوار العائلة (عرض) ---------- */
+/* ---------- 23) سجل المصاريف (جديد): كل المصاريف بشهر وبحث وفلاتر وإجماليات وتصدير ---------- */
+// CSV للصفوف المعروضة — أرقام عادية بلا فواصل عشان تفضل أرقاماً في Excel.
+function expensesCSV(rows) {
+  const head = ["التاريخ", "التصنيف", "المبلغ", "المحفظة", "الفرد"];
+  const cell = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+  const lines = (rows || []).map((e) => {
+    const w = Store.walletById(e.walletId);
+    const m = Store.memberById(e.owner || "father");
+    return [e.date, e.category, e.amount, w ? w.name : "", m ? m.name : ""].map(cell).join(",");
+  });
+  // BOM في الأول عشان Excel يقرأ العربي صح.
+  return "\uFEFF" + [head.map(cell).join(",")].concat(lines).join("\n");
+}
+
+function renderExpenses() {
+  const member = Store.currentMemberObj();
+  const canSeeAll = !member || member.permission === "all";
+  const months = Store.expenseMonths();
+  if (expMonth === null) expMonth = months.length ? months[0] : monthKey(new Date());
+  const list = Store.filterExpenses({ month: expMonth, q: expQuery, category: expCatFilter, walletId: expWalletFilter, owner: expOwnerFilter });
+  const totals = Store.expenseTotals(list);
+  const byCat = Store.expenseCategoryTotals(list);
+  const byOwner = canSeeAll ? Store.expenseOwnerTotals(list) : [];
+  // مقارنة بالشهر اللي فات — بنفس الفلاتر عشان المقارنة تبقى عادلة.
+  const prevMonth = expMonth ? Store.previousMonthKey(expMonth) : "";
+  const prevTotal = prevMonth
+    ? Store.expenseTotals(Store.filterExpenses({ month: prevMonth, q: expQuery, category: expCatFilter, walletId: expWalletFilter, owner: expOwnerFilter })).total
+    : 0;
+  const diff = totals.total - prevTotal;
+  const diffPct = prevTotal > 0 ? Math.round((Math.abs(diff) / prevTotal) * 100) : null;
+  const wallets = Store.wallets();
+  const cats = (Store.state.quickAdd && Store.state.quickAdd.categories) || [];
+  const members = Store.members();
+  const monthLabel = (m) => {
+    const parts = String(m || "").split("-");
+    const nm = AR_MONTH_NAMES[Number(parts[1]) - 1];
+    return (nm || m) + " " + (parts[0] || "");
+  };
+  const row = (e) => {
+    const w = Store.walletById(e.walletId);
+    const owner = Store.memberById(e.owner || "father");
+    if (expEditRow === e.id) {
+      return `<div class="card" style="padding:12px;margin:8px 0;border:2px solid var(--brand, #4B7BAF)">
+      <div class="field-label" style="margin:0 2px 8px">تعديل المصروف</div>
+      <div style="display:flex;gap:8px;margin-bottom:8px">
+        <input class="input num" id="exp2-amount-${e.id}" type="number" inputmode="numeric" min="1" value="${e.amount}" aria-label="مبلغ المصروف" style="flex:1">
+        <input class="input" id="exp2-date-${e.id}" type="date" value="${e.date}" aria-label="تاريخ المصروف" style="flex:1">
+      </div>
+      <select class="input" id="exp2-cat-${e.id}" aria-label="تصنيف المصروف" style="width:100%;margin-bottom:10px">${cats.map((c) => `<option${c === e.category ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>
+      <div style="display:flex;gap:8px">
+        <button class="btn" type="button" data-exp2-save="${e.id}" style="flex:1">حفظ</button>
+        <button class="btn secondary" type="button" data-exp2-cancel="1" style="flex:1">إلغاء</button>
+      </div>
+    </div>`;
+    }
+    return `<div class="manage-row">
+      <div class="list-row">
+        <span class="icon-tile">${icon("wallet")}</span>
+        <div class="grow"><div class="name">${esc(e.category)}</div><div class="due">${esc(e.date)}${w ? " • " + esc(w.name) : ""}${canSeeAll && owner ? " • " + esc(owner.name) : ""}</div></div>
+        <div class="end"><div class="amount num">${fmt(e.amount)}</div></div>
+      </div>
+      <div class="row-actions"><div class="btn-row" style="margin-top:0;flex:1">
+        <button class="btn small secondary" type="button" data-exp2-edit="${e.id}">تعديل</button>
+        <button class="btn small secondary" type="button" data-exp2-del="${e.id}">حذف</button>
+      </div></div>
+    </div>`;
+  };
+  return `
+  <header class="app-header">
+    <button class="icon-btn" data-go="home" type="button" aria-label="رجوع للرئيسية">${icon("back")}</button>
+    <div class="title-block"><h1>سجل المصاريف</h1><div class="sub">كل مصروفاتك — شهر وبحث وفلتر وإجمالي وتصدير</div></div>
+  </header>
+  <div class="card soft hero-remaining">
+    <div class="label">إجمالي المعروض (${totals.count} مصروف)</div>
+    <div class="big num">${fmt(totals.total)} <span class="unit">${curLabel()}</span></div>
+    <div class="weekly">${expMonth ? monthLabel(expMonth) : "كل الشهور"}</div>
+    ${prevMonth ? `<div class="weekly">الشهر اللي فات (${monthLabel(prevMonth)}): ${fmt(prevTotal)} ${curLabel()}${prevTotal > 0 ? ` — ${diff >= 0 ? "أعلى" : "أقل"} ${fmt(Math.abs(diff))} (${diffPct}%)` : " — مفيش مصاريف"}</div>` : ""}
+  </div>
+  <div class="card form-card">
+    <div class="form-row">
+      <label>الشهر
+        <select class="input" id="expMonthSel">
+          ${months.map((m) => `<option value="${m}"${m === expMonth ? " selected" : ""}>${monthLabel(m)}</option>`).join("")}
+          <option value=""${expMonth === "" ? " selected" : ""}>كل الشهور</option>
+        </select>
+      </label>
+      <label>بحث
+        <input class="field-input" type="text" id="expSearch" value="${esc(expQuery)}" placeholder="تصنيف أو مبلغ أو محفظة">
+      </label>
+    </div>
+    <div class="form-row">
+      <label>التصنيف
+        <select class="input" id="expCatSel"><option value="">كل التصنيفات</option>${cats.map((c) => `<option value="${esc(c)}"${c === expCatFilter ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>
+      </label>
+      <label>المحفظة
+        <select class="input" id="expWalSel"><option value="">كل المحافظ</option>${wallets.map((w) => `<option value="${esc(w.id)}"${w.id === expWalletFilter ? " selected" : ""}>${esc(w.name)}</option>`).join("")}</select>
+      </label>
+    </div>
+    ${canSeeAll ? `<div class="form-row"><label>الفرد
+        <select class="input" id="expMemSel"><option value="">كل الأفراد</option>${members.map((m) => `<option value="${esc(m.id)}"${m.id === expOwnerFilter ? " selected" : ""}>${esc(m.name)}</option>`).join("")}</select>
+      </label></div>` : ""}
+    <div class="btn-row"><button class="btn secondary" id="expCsvBtn" type="button">تصدير المعروض CSV</button></div>
+  </div>
+  ${byCat.length ? `<div class="section-title"><h2>حسب التصنيف</h2><span class="chip">${byCat.length}</span></div>
+  <div class="card" style="padding-top:6px;padding-bottom:6px">${byCat.map((c) => `<div class="list-row"><span class="icon-tile">${icon("chart")}</span><div class="grow"><div class="name">${esc(c.category)}</div><div class="due">${c.count} مصروف</div></div><div class="end"><div class="amount num">${fmt(c.total)}</div></div></div>`).join("")}</div>` : ""}
+  ${byOwner.length ? `<div class="section-title"><h2>حسب الفرد</h2><span class="chip">${byOwner.length}</span></div>
+  <div class="card" style="padding-top:6px;padding-bottom:6px">${byOwner.map((m) => `<div class="list-row"><span class="icon-tile">${icon("users")}</span><div class="grow"><div class="name">${esc(m.name)}</div><div class="due">${m.count} مصروف</div></div><div class="end"><div class="amount num">${fmt(m.total)}</div></div></div>`).join("")}</div>` : ""}
+  <div class="section-title"><h2>المصاريف</h2><a class="chip" href="#/add">+ إضافة مصروف</a></div>
+  ${list.length ? `<div class="card" style="padding-top:6px;padding-bottom:6px">${list.map(row).join("")}</div>`
+    : `<div class="card"><p class="due" style="padding:8px 4px">مفيش مصاريف في الفترة دي — غيّر الفلتر أو اضغط «+ إضافة مصروف» لتسجيل أول مصروف.</p></div>`}
+  ${expUndo ? `<div class="card form-card"><div class="list-row"><div class="grow"><div class="name">اتحذف مصروف ${esc(expUndo.category)} — ${fmt(expUndo.amount)} ${curLabel()}</div><div class="due">تقدر ترجّعه قبل ما تسيب الشاشة</div></div><div class="end"><button class="btn small" id="expUndoBtn" type="button">تراجع</button></div></div></div>` : ""}`;
+}
+
 function renderRoles() {
   const role = Store.state.role;
   const view = Store.roleView(role);
@@ -2776,6 +2899,7 @@ const ROUTES = {
   subscriptions: { el: "screen-subscriptions", render: renderSubscriptions, title: "مصاريف العيلة والفواتير — الاشتراكات" },
   zakat: { el: "screen-zakat", render: renderZakat, title: "مصاريف العيلة والفواتير — حاسبة الزكاة" },
   debtplan: { el: "screen-debtplan", render: renderDebtPlan, title: "مصاريف العيلة والفواتير — خطة سداد الديون" },
+  expenses: { el: "screen-expenses", render: renderExpenses, title: "مصاريف العيلة والفواتير — سجل المصاريف" },
 };
 
 function currentRoute() {
@@ -2797,7 +2921,7 @@ const ROUTE_TAB = {
   members: "home", budgets: "home", goals: "home", gold: "home",
   sms: "home", security: "home", settings: "home", receivables: "home",
   seasonal: "home", requests: "home", freed: "home", wallets: "home",
-  calendar: "home", subscriptions: "home", zakat: "home", debtplan: "home"
+  calendar: "home", subscriptions: "home", zakat: "home", debtplan: "home", expenses: "home"
 };
 function navTabForRoute(route, obligation) {
   if (route === "obligation") {
@@ -2814,6 +2938,7 @@ function showScreen(route) {
   // وضع التعديل في المستحقات/الموسمي بيتقفل لما تسيب الشاشة
   if (route !== "receivables") editRecId = null;
   if (route !== "add") { editExpId = null; deleteExpId = null; }
+  if (route !== "expenses") { expEditRow = null; expUndo = null; }
   if (route !== "seasonal") editSeaId = null;
   // الدخول التجريبي: مسار واحد — يدخل وضع التجريبي ويروح للوحة (بلا PIN وبلا تأهيل).
   if (route === "demo") { enterDemoFlow(); return; }
@@ -3894,6 +4019,64 @@ function bindScreenEvents(route) {
         b.textContent = "تأكيد الحذف؟";
       }
     }));
+  }
+
+  if (route === "expenses") {
+    const monthSel = $("#expMonthSel");
+    if (monthSel) monthSel.addEventListener("change", () => { expMonth = monthSel.value; expEditRow = null; showScreen("expenses"); });
+    const search = $("#expSearch");
+    if (search) search.addEventListener("input", () => {
+      expQuery = search.value;
+      showScreen("expenses");
+      const again = $("#expSearch");
+      if (again && again.focus) {
+        again.focus();
+        try { again.setSelectionRange(again.value.length, again.value.length); } catch (e) { /* مش مدعوم */ }
+      }
+    });
+    const catSel = $("#expCatSel");
+    if (catSel) catSel.addEventListener("change", () => { expCatFilter = catSel.value; showScreen("expenses"); });
+    const walSel = $("#expWalSel");
+    if (walSel) walSel.addEventListener("change", () => { expWalletFilter = walSel.value; showScreen("expenses"); });
+    const memSel = $("#expMemSel");
+    if (memSel) memSel.addEventListener("change", () => { expOwnerFilter = memSel.value; showScreen("expenses"); });
+    const csvBtn = $("#expCsvBtn");
+    if (csvBtn) csvBtn.addEventListener("click", () => {
+      const rows = Store.filterExpenses({ month: expMonth, q: expQuery, category: expCatFilter, walletId: expWalletFilter, owner: expOwnerFilter });
+      if (!rows.length) { toast("مفيش صفوف تتصدّر بالفلتر الحالي"); return; }
+      downloadFile("expenses-" + (expMonth || "all") + ".csv", expensesCSV(rows), "text/csv;charset=utf-8");
+      toast(`نزل ملف CSV فيه ${rows.length} مصروف`);
+    });
+    $$("[data-exp2-edit]").forEach((b) => b.addEventListener("click", () => { expEditRow = b.dataset.exp2Edit; showScreen("expenses"); }));
+    $$("[data-exp2-cancel]").forEach((b) => b.addEventListener("click", () => { expEditRow = null; showScreen("expenses"); }));
+    $$("[data-exp2-save]").forEach((b) => b.addEventListener("click", () => {
+      const id = b.dataset.exp2Save;
+      const amtEl = $("#exp2-amount-" + id);
+      const dateEl = $("#exp2-date-" + id);
+      const catEl = $("#exp2-cat-" + id);
+      const amt = parseInt(amtEl ? amtEl.value : "", 10);
+      if (!amt || amt <= 0) { toast("اكتب مبلغاً أكبر من صفر"); return; }
+      Store.updateExpense(id, { amount: amt, date: (dateEl && dateEl.value) || undefined, category: (catEl && catEl.value) || undefined });
+      expEditRow = null;
+      toast("اتحفظ التعديل");
+      showScreen("expenses");
+    }));
+    $$("[data-exp2-del]").forEach((b) => b.addEventListener("click", () => {
+      if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "تأكيد الحذف؟"; return; }
+      const removed = Store.removeExpense(b.dataset.exp2Del);
+      expEditRow = null;
+      expUndo = removed ? { amount: removed.amount, category: removed.category, date: removed.date, walletId: removed.walletId, owner: removed.owner } : null;
+      toast(removed ? "اتحذف المصروف — تقدر ترجّعه بالتراجع" : "المصروف مش موجود");
+      showScreen("expenses");
+    }));
+    const undoBtn = $("#expUndoBtn");
+    if (undoBtn) undoBtn.addEventListener("click", () => {
+      if (!expUndo) return;
+      Store.addExpense(expUndo.amount, expUndo.category, expUndo.date, { walletId: expUndo.walletId, owner: expUndo.owner });
+      expUndo = null;
+      toast("رجع المصروف زي ما كان");
+      showScreen("expenses");
+    });
   }
 
   if (route === "debtplan") {
