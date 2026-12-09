@@ -748,6 +748,7 @@ let expUndo = null;         // آخر مصروف اتحذف — للتراجع
 let manageQuery = "";
 let manageKind = "";
 let manageOnlyOverdue = false;
+let manageSort = "keep"; // ترتيب صفوف الالتزامات: زي ما هي / الأكبر مبلغاً / الاسم
 let editSeaId = null;   // خطة موسمية في وضع التعديل
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
@@ -769,8 +770,15 @@ function renderManage() {
   const kinds = ["installment", "school", "bill", "subscription", "gamaya", "debt", "rent"];
   const all = Store.obligations();
   const filtered = Store.searchObligations({ q: manageQuery, kind: manageKind, overdueOnly: manageOnlyOverdue, today });
+  // الترتيب بيتم جوه كل نوع على حدة (الصفحة مقسّمة أنواع أصلاً)
+  const sortList = (list) => {
+    const arr = list.slice();
+    if (manageSort === "amount") arr.sort((a, b) => Store.obligationAmount(b) - Store.obligationAmount(a));
+    else if (manageSort === "name") arr.sort((a, b) => String(a.name).localeCompare(String(b.name), "ar"));
+    return arr;
+  };
   const sections = kinds.map((k) => {
-    const list = filtered.filter((o) => o.kind === k);
+    const list = sortList(filtered.filter((o) => o.kind === k));
     if (!list.length) return "";
     const rows = list.map((o) => {
       const del = confirmDeleteId === o.id;
@@ -808,6 +816,15 @@ function renderManage() {
       </label>
       <label>النوع
         <select class="input" id="manageKindSel"><option value="">كل الأنواع</option>${kinds.map((k) => `<option value="${k}"${k === manageKind ? " selected" : ""}>${KIND_LABELS[k]}</option>`).join("")}</select>
+      </label>
+    </div>
+    <div class="form-row">
+      <label>الترتيب
+        <select class="input" id="manageSortSel">
+          <option value="keep"${manageSort === "keep" ? " selected" : ""}>زي ما هي</option>
+          <option value="amount"${manageSort === "amount" ? " selected" : ""}>الأكبر مبلغاً</option>
+          <option value="name"${manageSort === "name" ? " selected" : ""}>الاسم (أ – ي)</option>
+        </select>
       </label>
     </div>
     <div class="btn-row"><button class="btn ${manageOnlyOverdue ? "" : "secondary"}" id="manageOverdueBtn" type="button">${manageOnlyOverdue ? "متأخر بس ✓" : "متأخر بس"}</button></div>
@@ -3293,6 +3310,8 @@ function bindScreenEvents(route) {
     if (mKind) mKind.addEventListener("change", () => { manageKind = mKind.value; showScreen("manage"); });
     const mOver = $("#manageOverdueBtn");
     if (mOver) mOver.addEventListener("click", () => { manageOnlyOverdue = !manageOnlyOverdue; showScreen("manage"); });
+    const mSort = $("#manageSortSel");
+    if (mSort) mSort.addEventListener("change", () => { manageSort = mSort.value; showScreen("manage"); });
     const mClear = $("[data-clear-manage]");
     if (mClear) mClear.addEventListener("click", () => { manageQuery = ""; manageKind = ""; manageOnlyOverdue = false; showScreen("manage"); });
     const mCsv = $("#manageCsvBtn");

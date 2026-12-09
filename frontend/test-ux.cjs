@@ -475,6 +475,22 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
       check("النتايج بتظهر وانت بتكتب", d.getElementById("searchResults").textContent.includes("تلاجة"), "مفيش نتايج");
     }
 
+    // ---------- ١٦) ترتيب الالتزامات في الإدارة ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    const manageNames = () => [...d.querySelectorAll("#screen-manage .manage-row .name")].map((n) => n.textContent).join("|");
+    w.eval("manageSort = 'amount'");
+    w.location.hash = "#/manage";
+    showScreen("manage");
+    const byAmount = manageNames();
+    check("خيار الترتيب موجود في الإدارة", !!d.getElementById("manageSortSel"), "مفيش select");
+    w.eval("manageSort = 'name'");
+    showScreen("manage");
+    const byName = manageNames();
+    check("الترتيب بيتغير فعلاً", byAmount !== byName && byAmount.length > 0, "نفس الترتيب");
+    w.eval("manageSort = 'keep'");
+    showScreen("manage");
+
     // ---------- التقرير ----------
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
