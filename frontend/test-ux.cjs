@@ -911,6 +911,32 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     showScreen("add");
     check("اختيار العملة في شاشة الإضافة", !!d.getElementById("expCurrency") && d.getElementById("expCurrency").options.length >= 2, "مفيش اختيار");
 
+    // ---------- ٣٤) تذكيرات الفاتورة: ملاحظة + سجل دفع + تخطي شهر ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.state.obligations = [];
+    const rB = Store.addObligation({ kind: "bill", name: "النت", amount: 350, category: "فواتير", cycle: "monthly", day: 11, startDate: "2026-11-11", autoPost: false, active: true, status: "due", icon: "bolt", lastPosted: "2026-11-11" });
+    Store.setBillNote(rB.id, "بتتخصم من حساب الأب");
+    check("الملاحظة اتحفظت", rB.note === "بتتخصم من حساب الأب", String(rB.note));
+    const pay1 = Store.postRecurringNow(rB.id, new Date(2026, 11, 9));
+    check("الدفع بيتسجل في سجل الدفع", Store.billPayments(rB.id).length === 1 && Store.billPayments(rB.id)[0].date === "2026-12-11", JSON.stringify(Store.billPayments(rB.id)));
+    check("الدفع لسه بيسجل مصروف", !!pay1 && Store.state.expenses.some((e) => e.id === pay1.id), "مفيش مصروف");
+    const nextAfterPay = Store.recurringNextDue(rB, new Date(2026, 11, 12));
+    check("الاستحقاق القادم بعد الدفع", nextAfterPay.getFullYear() === 2027 && nextAfterPay.getMonth() === 0, String(nextAfterPay));
+    const skipKey = Store.skipBillNext(rB.id, new Date(2026, 11, 12));
+    check("تخطي الشهر بيسجل الشهر", skipKey === "2027-01" && rB.skipMonths.indexOf("2027-01") !== -1, String(skipKey));
+    const afterSkip = Store.recurringNextDue(rB, new Date(2026, 11, 12));
+    check("القادم بيتخطى الشهر المتخطي", afterSkip.getFullYear() === 2027 && afterSkip.getMonth() === 1, String(afterSkip));
+    check("تخطي الشهر مش بيسجل مصروف", !Store.state.expenses.some((e) => e.date === "2027-01-11"), "اتسجل مصروف");
+    w.location.hash = "#/bills";
+    showScreen("bills");
+    const billTxt = d.getElementById("screen-bills").textContent;
+    check("الملاحظة ظاهرة في الصف", billTxt.includes("بتتخصم من حساب الأب"), "مش ظاهرة");
+    check("لينكات السجل والتخطي موجودة", !!d.querySelector('[data-rec-history="' + rB.id + '"]') && !!d.querySelector('[data-rec-skip="' + rB.id + '"]'), "ناقص");
+    d.querySelector('[data-rec-history="' + rB.id + '"]').click();
+    check("سجل الدفع بيفتح", d.getElementById("screen-bills").textContent.includes("سجل الدفع"), "مفتحش");
+    w.eval("recHistoryId = null");
+
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
     if (fails.length > 40) console.log(`  … و${fails.length - 40} كمان`);

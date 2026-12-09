@@ -517,7 +517,7 @@ const Store = {
     const f = new Date(from.getFullYear(), from.getMonth(), from.getDate());
     for (let k = 0; k < 600; k++) {
       const d = this.recurringOccurrence(bill, k);
-      if (d >= f) return d;
+      if (d >= f && !this._billSkipped(bill, d)) return d;
     }
     return null;
   },
@@ -579,12 +579,44 @@ const Store = {
         const due = this.recurringDueOnOrAfter(b, from);
         if (!due || due > endOfToday) break;
         this.addExpense(Number(b.amount) || 0, b.category || "فواتير", isoDay(due), { walletId: b.walletId, owner: b.owner });
+        this._logBillPayment(b, isoDay(due), Number(b.amount) || 0);
         b.lastPosted = isoDay(due);
         posted++;
       }
     });
     if (posted) this.save();
     return posted;
+  },
+
+  // ---------- تذكيرات الفاتورة المتكررة (0034): ملاحظة + سجل دفع + تخطي شهر ----------
+  _billMonthKey(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); },
+  _billSkipped(bill, d) {
+    if (!Array.isArray(bill.skipMonths) || !bill.skipMonths.length) return false;
+    return bill.skipMonths.indexOf(this._billMonthKey(d)) !== -1;
+  },
+  _logBillPayment(b, date, amount) {
+    if (!Array.isArray(b.payments)) b.payments = [];
+    b.payments.push({ date: String(date).slice(0, 10), amount: Number(amount) || 0 });
+    if (b.payments.length > 24) b.payments = b.payments.slice(-24);
+  },
+  billPayments(id) {
+    const b = this.bills().find((x) => x.id === id);
+    if (!b || !Array.isArray(b.payments)) return [];
+    return b.payments.slice().sort((a, b2) => (a.date < b2.date ? 1 : a.date > b2.date ? -1 : 0));
+  },
+  skipBillNext(id, today) {
+    const b = this.bills().find((x) => x.id === id);
+    if (!b) return null;
+    const due = this.recurringNextDue(b, today || new Date());
+    if (!due) return null;
+    const key = this._billMonthKey(due);
+    if (!Array.isArray(b.skipMonths)) b.skipMonths = [];
+    if (b.skipMonths.indexOf(key) === -1) b.skipMonths.push(key);
+    this.save();
+    return key;
+  },
+  setBillNote(id, note) {
+    return this.updateObligation(id, { note: String(note || "").trim() });
   },
 
   // تسجيل الاستحقاق القادم يدوياً بضغطة (من غير انتظار التاريخ).
@@ -594,6 +626,7 @@ const Store = {
     const due = this.recurringNextDue(b, today || new Date());
     if (!due) return null;
     const e = this.addExpense(Number(b.amount) || 0, b.category || "فواتير", isoDay(due), { walletId: b.walletId, owner: b.owner });
+    this._logBillPayment(b, isoDay(due), Number(b.amount) || 0);
     b.lastPosted = isoDay(due);
     this.save();
     return e;

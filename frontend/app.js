@@ -463,6 +463,7 @@ function renderInstallments() {
 let recurForm = false; // فورم إضافة/تعديل فاتورة متكررة مفتوح؟
 let recurEditId = null; // فاتورة متكررة في وضع التعديل
 let recurConfirmId = null; // فاتورة مستنية تأكيد الحذف
+let recHistoryId = null; // فاتورة مفتوح لها سجل الدفع (0034)
 
 function arDateShort(d) {
   if (!d) return "";
@@ -485,7 +486,9 @@ function renderRecurringSection(today) {
         <span class="icon-tile">${icon(b.icon || "bolt")}</span>
         <div class="grow"><div class="name">${esc(b.name)}</div>
           <div class="due">${recurringCycleLabel(b)} • القادم ${arDateShort(due)} • ${mode}</div>
-          <div class="due">${b.lastPosted ? "آخر تسجيل: " + b.lastPosted : "لسه ما اتسجلتش ولا مرة"}</div></div>
+          <div class="due">${b.lastPosted ? "آخر تسجيل: " + b.lastPosted : "لسه ما اتسجلتش ولا مرة"}</div>
+          ${b.note ? `<div class="due">ملاحظة: ${esc(b.note)}</div>` : ""}
+          ${Array.isArray(b.skipMonths) && b.skipMonths.length ? `<div class="due">متخطي: ${b.skipMonths.map((m) => esc(arMonthLabel(m))).join(" • ")}</div>` : ""}</div>
         <div class="end"><div class="amount num">${fmt(b.amount)}</div>${chip}</div>
       </div>
       <div class="rec-actions">
@@ -496,13 +499,21 @@ function renderRecurringSection(today) {
         <button class="btn small secondary" data-rec-edit="${b.id}" type="button" style="flex:1 1 0">تعديل</button>
         <button class="btn small secondary" data-rec-toggle="${b.id}" type="button" style="flex:1 1 0">${b.active === false ? "تشغيل" : "إيقاف"}</button>
       </div>
+      ${recHistoryId === b.id ? `<div class="rec-history">
+        <div class="due" style="font-weight:700;margin-bottom:4px">سجل الدفع</div>
+        ${(() => { const ps = Store.billPayments(b.id); return ps.length ? ps.slice(0, 6).map((pp) => `<div class="list-row" style="padding:4px 0"><div class="grow"><div class="due">${esc(arDateShort(parseDue(pp.date)))}</div></div><div class="end"><div class="amount num">${fmt(pp.amount)}</div></div></div>`).join("") : `<div class="due">لسه مفيش دفعات مسجلة.</div>`; })()}
+      </div>` : ""}
       ${recurConfirmId === b.id ? `<div class="rec-confirm">
         <div class="due">حذف «${esc(b.name)}» نهائي؟ الحذف مش رجعة فيه.</div>
         <div class="btn-row">
           <button class="btn small danger" data-rec-del-ok="${b.id}" type="button">أيوه احذف</button>
           <button class="btn small secondary" data-rec-del-cancel="1" type="button">إلغاء</button>
         </div>
-      </div>` : `<div class="rec-foot"><button class="rec-del-link" data-rec-del="${b.id}" type="button">حذف الفاتورة</button></div>`}
+      </div>` : `<div class="rec-foot">
+        <button class="rec-del-link" data-rec-history="${b.id}" type="button">سجل الدفع (${(Array.isArray(b.payments) ? b.payments.length : 0)})</button>
+        <button class="rec-del-link" data-rec-skip="${b.id}" type="button">تخطي الشهر</button>
+        <button class="rec-del-link" data-rec-del="${b.id}" type="button">حذف الفاتورة</button>
+      </div>`}
     </div>`;
   };
   const editing = recurEditId ? Store.bills().find((x) => x.id === recurEditId) : null;
@@ -522,6 +533,7 @@ function renderRecurringSection(today) {
       <label>يوم الاستحقاق <input class="field-input" id="recDay" type="number" min="1" max="31" value="${fv("day", 1)}" inputmode="numeric"></label>
     </div>
     <div class="form-row">${arabicDateField("recStart", editing && editing.startDate ? editing.startDate : isoDay(today), "أول استحقاق")}</div>
+    <div class="form-row"><label>ملاحظة على الفاتورة (اختياري) <input class="field-input" id="recNote" type="text" placeholder="مثال: بتتخصم من حساب الأب" value="${esc(fv("note", ""))}"></label></div>
     <div class="btn-row">
       <button class="btn" id="recSave" type="button">${editing ? "حفظ التعديل" : "حفظ الفاتورة المتكررة"}</button>
       <button class="btn secondary" id="recCancel" type="button">إلغاء</button>
@@ -3379,7 +3391,8 @@ function renderSettings() {
       <label>درهم (AED) <input class="field-input" id="rateAED" type="number" min="0" step="0.01" inputmode="decimal" placeholder="مثال: 13.2" value="${Store.rates().AED || ""}"></label>
       <label>&nbsp;<button class="btn" id="saveRatesBtn" type="button">حفظ الأسعار</button></label>
     </div>
-    <p class="due" id="ratesNote">${(() => { const r = Store.rates(); const parts = ["USD", "SAR", "AED"].filter((c) => r[c]).map((c) => `١ ${c} = ${fmt(r[c])} ${curLabel()}`); return parts.length ? parts.join(" • ") : "مفيش أسعار مسجلة — الأرقام دي اختيارية."; })()}</p>
+    <p class="due" id="ratesNote">${(() => { const r = Store.rates(); const names = { USD: "دولار", SAR: "ريال سعودي", AED: "درهم" };
+      const parts = ["USD", "SAR", "AED"].filter((c) => r[c]).map((c) => `${names[c]}: <span class="num">${fmt(r[c])}</span> ${curLabel()}`); return parts.length ? parts.join(" • ") : "مفيش أسعار مسجلة — الأرقام دي اختيارية."; })()}</p>
   </div>
 
   <div class="section-title"><h2>المزامنة بين الأجهزة</h2></div>
@@ -3741,11 +3754,12 @@ function bindScreenEvents(route) {
       const cycle = (($("#recCycle") || {}).value) || "monthly";
       const day = Math.min(31, Math.max(1, Number(($("#recDay") || {}).value) || 1));
       const startDate = parseArabicDate((($("#recStart") || {}).value) || "") || isoDay(new Date());
+      const note = String((($("#recNote") || {}).value) || "").trim();
       if (recurEditId) {
-        Store.updateObligation(recurEditId, { name, amount, cycle, day, startDate });
+        Store.updateObligation(recurEditId, { name, amount, cycle, day, startDate, note });
         toast("اتعدلت");
       } else {
-        Store.addObligation({ kind: "bill", name, amount, category: "فواتير", cycle, day, startDate, autoPost: true, active: true, status: "due", icon: "bolt" });
+        Store.addObligation({ kind: "bill", name, amount, category: "فواتير", cycle, day, startDate, note, autoPost: true, active: true, status: "due", icon: "bolt" });
         toast("الفاتورة المتكررة اتضافت");
       }
       recurForm = false;
@@ -3753,6 +3767,16 @@ function bindScreenEvents(route) {
       Store.postDueRecurring(new Date());
       showScreen("bills");
     });
+    $$("[data-rec-history]").forEach((b) => b.addEventListener("click", () => {
+      const id = b.dataset.recHistory;
+      recHistoryId = recHistoryId === id ? null : id;
+      showScreen("bills");
+    }));
+    $$("[data-rec-skip]").forEach((b) => b.addEventListener("click", () => {
+      const key = Store.skipBillNext(b.dataset.recSkip);
+      toast(key ? `اتخطى استحقاق ${key} — الاستحقاق اللي بعده` : "مفيش استحقاق يتخطى");
+      showScreen("bills");
+    }));
     $$("[data-rec-post]").forEach((b) => b.addEventListener("click", () => {
       const e = Store.postRecurringNow(b.dataset.recPost);
       toast(e ? "اتسجلت في المصاريف" : "مش قادر أسجلها");
