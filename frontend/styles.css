@@ -871,3 +871,10 @@ html[data-theme="dark"] .btn:active { background: #35608F; }
 html[data-theme="dark"] .btn.secondary { background: var(--surface-2); color: var(--ink); border-color: var(--border-strong); }
 html[data-theme="dark"] .nav-btn.active { background: var(--surface-2); }
 .theme-btn { flex: 1 1 0; min-width: 92px; }
+
+/* ---------- كثافة العرض (0032) ---------- */
+html[data-density="compact"] .card { padding: var(--s-3); margin-bottom: var(--s-2); }
+html[data-density="compact"] .list-row { padding: 9px 2px; gap: var(--s-2); }
+html[data-density="compact"] .section-title { margin: var(--s-3) 2px var(--s-1); }
+html[data-density="compact"] .hero-remaining .big { font-size: 34px; }
+html[data-density="compact"] .app { font-size: 15px; }

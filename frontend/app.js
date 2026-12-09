@@ -3351,6 +3351,14 @@ function renderSettings() {
     </div>
   </div>
 
+  <div class="card form-card">
+    <p class="due">كثافة العرض: «مضغوط» بيقلل المسافات وارتفاع الصفوف عشان تشوف حاجات أكتر في الشاشة.</p>
+    <div class="btn-row wrap">
+      <button class="role-btn theme-btn${(s.density || "cozy") === "cozy" ? " active" : ""}" id="densityCozy" type="button">مريح</button>
+      <button class="role-btn theme-btn${s.density === "compact" ? " active" : ""}" id="densityCompact" type="button">مضغوط</button>
+    </div>
+  </div>
+
   <div class="section-title"><h2>المزامنة بين الأجهزة</h2></div>
   <div class="card form-card" id="crossSyncCard">
     <p class="due">نفس كود العيلة والـPIN على أي جهاز = نفس البيانات. أي تعديل وانت أوفلاين بيتسجل هنا وبيتزامن أول ما النت يرجع؛ ولو جهازين عدّلوا نفس الحاجة، الأحدث بيكسب والتاني بياخد نسخة السيرفر.</p>
@@ -3602,6 +3610,13 @@ function applyTheme() {
   return dark;
 }
 
+// كثافة العرض (0032): مريح أو مضغوط — بتتحط على <html> زي الثيم.
+function applyDensity() {
+  const d = (Store.settings() && Store.settings().density) === "compact" ? "compact" : "cozy";
+  document.documentElement.setAttribute("data-density", d);
+  return d;
+}
+
 // شارة التنبيهات على تبويب الفواتير (0028) — بتتحسب مع كل تنقل.
 function updateNavBadges() {
   const n = Store.alertsBadgeCount(new Date());
@@ -3613,6 +3628,7 @@ function updateNavBadges() {
 
 function showScreen(route) {
   applyTheme();
+  applyDensity();
   // وضع التعديل في المستحقات/الموسمي بيتقفل لما تسيب الشاشة
   if (route !== "receivables") editRecId = null;
   if (route !== "add") { editExpId = null; deleteExpId = null; }
@@ -4506,6 +4522,10 @@ function bindScreenEvents(route) {
     [["light", "#themeLight", "رجعنا للوضع الفاتح"], ["dark", "#themeDark", "الوضع الغامق اتفعّل"], ["auto", "#themeAuto", "الشكل بقى بيتبع الجهاز"]].forEach(([mode, sel, msg]) => {
       const btn = $(sel);
       if (btn) btn.addEventListener("click", () => { Store.setTheme(mode); applyTheme(); toast(msg); showScreen("settings"); });
+    });
+    [["cozy", "#densityCozy", "كثافة مريحة"], ["compact", "#densityCompact", "كثافة مضغوطة"]].forEach(([mode, sel, msg]) => {
+      const btn = $(sel);
+      if (btn) btn.addEventListener("click", () => { Store.setDensity(mode); applyDensity(); toast(msg); showScreen("settings"); });
     });
     const saveProfile = $("#saveProfileBtn");
     if (saveProfile) saveProfile.addEventListener("click", () => {

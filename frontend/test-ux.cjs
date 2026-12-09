@@ -875,6 +875,21 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     d.getElementById("themeLight").click();
     check("الرجوع للفاتح شغال", d.documentElement.getAttribute("data-theme") === "light" && Store.settings().theme === "light", String(Store.settings().theme));
 
+    // ---------- ٣٢) كثافة العرض ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.setDensity("compact");
+    w.eval("applyDensity()");
+    check("الكثافة المضغوطة بتتفعّل وتتحفظ", d.documentElement.getAttribute("data-density") === "compact" && Store.settings().density === "compact", String(d.documentElement.getAttribute("data-density")));
+    check("قيمة غريبة بترجع «مريح»", Store.setDensity("xx") === "cozy" && Store.settings().density === "cozy", String(Store.settings().density));
+    w.location.hash = "#/settings";
+    showScreen("settings");
+    check("أزرار الكثافة في الإعدادات", !!d.getElementById("densityCozy") && !!d.getElementById("densityCompact"), "ناقص");
+    d.getElementById("densityCompact").click();
+    check("الضغط على «مضغوط» بيغيّر الكثافة", d.documentElement.getAttribute("data-density") === "compact", String(d.documentElement.getAttribute("data-density")));
+    d.getElementById("densityCozy").click();
+    check("الرجوع لـ«مريح»", d.documentElement.getAttribute("data-density") === "cozy", String(d.documentElement.getAttribute("data-density")));
+
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
     if (fails.length > 40) console.log(`  … و${fails.length - 40} كمان`);

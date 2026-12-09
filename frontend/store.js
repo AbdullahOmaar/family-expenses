@@ -2796,6 +2796,13 @@ const Store = {
   // ---------- الإعدادات + التأهيل (P2-12) ----------
   settings() { return this.state.settings || JSON.parse(JSON.stringify(SEED.settings)); },
 
+  // كثافة العرض: مريح / مضغوط (0032)
+  setDensity(d) {
+    const v = d === "compact" ? "compact" : "cozy";
+    this.updateSettings({ density: v });
+    return v;
+  },
+
   // الشكل: فاتح / غامق / حسب الجهاز (0031)
   setTheme(t) {
     const v = t === "dark" || t === "auto" ? t : "light";
@@ -2822,6 +2829,7 @@ const Store = {
     }
     if (patch.onboarded !== undefined) s.onboarded = !!patch.onboarded;
     if (patch.theme !== undefined && ["light", "dark", "auto"].includes(patch.theme)) s.theme = patch.theme;
+    if (patch.density !== undefined && ["cozy", "compact"].includes(patch.density)) s.density = patch.density;
     if (patch.whatsappNumber !== undefined) s.whatsappNumber = String(patch.whatsappNumber).trim();
     if (patch.whatsappGroup !== undefined) s.whatsappGroup = String(patch.whatsappGroup).trim();
     this.save();
