@@ -826,6 +826,34 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("زرار الدمج وزرار CSV في شاشة الأمان", !!d.getElementById("mergeBackupInput") && !!d.getElementById("exportCsvBtn"), "مش موجودين");
     check("بوكس تأكيد الدمج مخفي في الأول", !!d.getElementById("mergeConfirm") && d.getElementById("mergeConfirm").hidden === true, "ظاهر");
 
+    // ---------- ٣٠) مقارنة شهر بشهر + متوسط يومي ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.state.expenses = [
+      { id: "a1", amount: 1000, category: "أكل وشرب", date: "2026-12-02", owner: "father", walletId: "wallet-cash" },
+      { id: "a2", amount: 500, category: "مواصلات", date: "2026-12-02", owner: "father", walletId: "wallet-cash" },
+      { id: "a3", amount: 1000, category: "بيت", date: "2026-12-08", owner: "father", walletId: "wallet-cash" },
+      { id: "b1", amount: 2000, category: "أكل وشرب", date: "2026-11-10", owner: "father", walletId: "wallet-cash" }
+    ];
+    Store.save();
+    const cmpM = Store.monthCompare("2026-12");
+    check("إجمالي الشهر المختار", cmpM.total === 2500, String(cmpM.total));
+    check("إجمالي الشهر اللي فاته", cmpM.prevTotal === 2000 && cmpM.prevKey === "2026-11", cmpM.prevKey + "/" + cmpM.prevTotal);
+    check("الفرق والنسبة", cmpM.diff === 500 && cmpM.pct === 25, cmpM.diff + "/" + cmpM.pct);
+    const dailyM = Store.monthDailyStats("2026-12", new Date(2026, 11, 9));
+    check("المتوسط اليومي للشهر الحالي على أيامه اللي عدّت", dailyM.days === 9 && Math.round(dailyM.avg) === 278, dailyM.days + "/" + dailyM.avg);
+    check("أعلى يوم صرف", dailyM.topDay === "2026-12-02" && dailyM.topTotal === 1500, dailyM.topDay + "/" + dailyM.topTotal);
+    const dailyPast = Store.monthDailyStats("2026-11", new Date(2026, 11, 9));
+    check("شهر فات بيتحسب على كل أيامه", dailyPast.days === 30 && Math.round(dailyPast.avg) === 67, dailyPast.days + "/" + dailyPast.avg);
+    w.eval('reportMonth = "2026-12"');
+    w.location.hash = "#/report";
+    showScreen("report");
+    const repTxt30 = d.getElementById("screen-report").textContent;
+    check("قسم المقارنة في التقرير", repTxt30.includes("مقارنة بالشهر اللي فاته"), "مفيش قسم");
+    check("الفرق والنسبة ظاهرين", repTxt30.includes("+25%") && repTxt30.includes("2,500"), "ناقص");
+    check("المتوسط اليومي وأعلى يوم ظاهرين", repTxt30.includes("المتوسط اليومي") && repTxt30.includes("أعلى يوم"), "ناقص");
+    w.eval('reportMonth = ""');
+
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
     if (fails.length > 40) console.log(`  … و${fails.length - 40} كمان`);

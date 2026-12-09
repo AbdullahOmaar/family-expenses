@@ -2170,6 +2170,34 @@ function renderReport() {
     : `<p class="due empty-note">مفيش مصاريف مسجلة في ${mLabel} — جرّب شهر تاني من القائمة.</p>`}
   </div>
 
+  ${(() => {
+    const cmp = Store.monthCompare(mKey);
+    const daily = Store.monthDailyStats(mKey);
+    if (!cmp.total && !cmp.prevTotal) return "";
+    const dir = cmp.diff > 0 ? "أكثر" : cmp.diff < 0 ? "أقل" : "نفس الشهر اللي فاته";
+    const pctTxt = cmp.pct == null ? "—" : (cmp.pct > 0 ? "+" : "") + cmp.pct + "%";
+    const topLine = daily.topDay ? `أعلى يوم: ${arDateShort(parseDue(daily.topDay))} بـ ${fmt(daily.topTotal)}` : "مفيش صرف مسجّل";
+    return `<div class="section-title"><h2>مقارنة بالشهر اللي فاته</h2><span class="chip">${mLabel}</span></div>
+    <div class="card">
+      <div class="list-row">
+        <div class="grow"><div class="name">مصاريف ${mLabel}</div><div class="due">${cmp.count} مصروف</div></div>
+        <div class="end"><div class="amount num">${fmt(cmp.total)}</div><div class="due">${curLabel()}</div></div>
+      </div>
+      <div class="list-row">
+        <div class="grow"><div class="name">${arMonthLabel(cmp.prevKey)}</div><div class="due">${cmp.prevCount} مصروف</div></div>
+        <div class="end"><div class="amount num">${fmt(cmp.prevTotal)}</div><div class="due">${curLabel()}</div></div>
+      </div>
+      <div class="list-row">
+        <div class="grow"><div class="name">الفرق</div><div class="due">${cmp.prevTotal ? `${dir} بـ ${fmt(Math.abs(cmp.diff))} ${curLabel()}` : "مفيش شهر سابق للمقارنة"}</div></div>
+        <div class="end"><div class="amount num">${cmp.prevTotal ? pctTxt : "—"}</div><div class="due">نسبة التغيير</div></div>
+      </div>
+      <div class="list-row" style="border-bottom:none">
+        <div class="grow"><div class="name">المتوسط اليومي</div><div class="due">${daily.days} يوم • ${topLine}</div></div>
+        <div class="end"><div class="amount num">${fmt(Math.round(daily.avg))}</div><div class="due">${curLabel()}/يوم</div></div>
+      </div>
+    </div>`;
+  })()}
+
   ${renderServerReport()}
 
   ${trendHtml}

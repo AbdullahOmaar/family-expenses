@@ -2682,6 +2682,35 @@ const Store = {
     return true;
   },
 
+  // ---------- مقارنة شهر بشهر + متوسط يومي (0030) ----------
+  monthCompare(mKey) {
+    const cur = this.expenseTotals(this.filterExpenses({ month: mKey }));
+    const parts = String(mKey).split("-");
+    const d = new Date(Number(parts[0]), Number(parts[1]) - 2, 1);
+    const prevKey = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+    const prev = this.expenseTotals(this.filterExpenses({ month: prevKey }));
+    const diff = cur.total - prev.total;
+    const pct = prev.total > 0 ? Math.round((diff / prev.total) * 100) : null;
+    return { key: mKey, total: cur.total, count: cur.count, prevKey, prevTotal: prev.total, prevCount: prev.count, diff, pct };
+  },
+
+  // متوسط الصرف اليومي وأعلى يوم صرف في الشهر (الشهر الحالي بيتحسب لحد النهارده).
+  monthDailyStats(mKey, today) {
+    const t = today || new Date();
+    const list = this.filterExpenses({ month: mKey });
+    const parts = String(mKey).split("-");
+    const y = Number(parts[0]), m = Number(parts[1]) - 1;
+    const lastDay = new Date(y, m + 1, 0).getDate();
+    const curKey = t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0");
+    const days = mKey === curKey ? Math.max(1, t.getDate()) : lastDay;
+    const byDay = {};
+    list.forEach((e) => { byDay[e.date] = (byDay[e.date] || 0) + (Number(e.amount) || 0); });
+    let topDay = null, topTotal = 0;
+    Object.keys(byDay).forEach((k) => { if (byDay[k] > topTotal) { topTotal = byDay[k]; topDay = k; } });
+    const total = list.reduce((a, e) => a + (Number(e.amount) || 0), 0);
+    return { days, total, avg: total / days, topDay, topTotal };
+  },
+
   // ---------- دمج نسخة احتياطية بدون تكرار (0029) ----------
   _sigExpense(e) { return [e.date || "", e.amount || 0, e.category || "", e.owner || "", e.walletId || ""].join("|"); },
   _sigObligation(o) { return [o.name || "", o.amount || 0, o.due || "", o.kind || "", o.cycle || ""].join("|"); },
