@@ -544,6 +544,36 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("الدونات فيه شرايح ملوّنة", d.querySelectorAll("#screen-report svg.donut circle").length >= 3, "شرايح ناقصة");
     check("الأسطورة بتعرض التصنيف والنسبة", repTxt.includes("ترفيه") && repTxt.includes("% من الشهر"), "مفيش نسبة");
 
+    // ---------- ٢١) التقرير لأي شهر فات ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.addExpense(700, "ترفيه", "2026-11-08", {});
+    Store.addExpense(200, "بقالة", "2026-12-03", {});
+    w.eval('reportMonth = "2026-11"');
+    w.location.hash = "#/report";
+    showScreen("report");
+    const pastTxt = d.getElementById("screen-report").textContent;
+    check("التقرير بيعرض الشهر المختار", pastTxt.includes("نوفمبر 2026"), "مفيش نوفمبر");
+    check("مصاريف الشهر المختار بتظهر", pastTxt.includes("700"), "المبلغ مش ظاهر");
+    check("الدونات على الشهر المختار", pastTxt.includes("ترفيه"), "مفيش تصنيف");
+    check("منتقي الشهر موجود", !!d.getElementById("reportMonthSel"), "مفيش select");
+    w.eval('reportMonth = "2026-09"');
+    showScreen("report");
+    check("شهر مفيهوش مصاريف بيعرض حالة فاضية", d.getElementById("screen-report").textContent.includes("مفيش مصاريف مسجلة"), "مفيش حالة فاضية");
+    w.eval('reportMonth = ""');
+    showScreen("report");
+    check("الرجوع للشهر الحالي شغال", d.getElementById("screen-report").textContent.includes("ديسمبر 2026"), "مش رجع");
+
+    // ---------- ٢٢) حقل تاريخ عربي في المصاريف الموسمية ----------
+    const af = w.eval('arabicDateField("x","2026-09-15","الاستحقاق")');
+    check("حقل التاريخ نص عربي مش date", af.includes('type="text"') && af.includes("يوم/شهر/سنة"), af.slice(0, 60));
+    check("التحويل من يوم/شهر/سنة لـISO", w.eval('parseArabicDate("15/9/2026")') === "2026-09-15", String(w.eval('parseArabicDate("15/9/2026")')));
+    check("العرض بصيغة يوم/شهر/سنة", w.eval('arDateDisplay("2026-09-15")') === "15/09/2026", String(w.eval('arDateDisplay("2026-09-15")')));
+    check("تاريخ غلط بيترفض", w.eval('parseArabicDate("32/13/2026")') === null, "قبل تاريخ غلط");
+    w.location.hash = "#/seasonal";
+    showScreen("seasonal");
+    check("شاشة الموسمية فيها الحقل الجديد", d.querySelectorAll('#screen-seasonal input[type="date"]').length === 0, "لسه فيه date");
+
     // ---------- التقرير ----------
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));

@@ -1065,7 +1065,7 @@ function renderSeasonal() {
           <label>الهدف (${curLabel()}) <input class="field-input" id="sea-edit-target-${p.id}" type="number" min="1" inputmode="numeric" value="${p.target}"></label>
         </div>
         <div class="form-row">
-          <label>ميعاد الاستحقاق <input class="field-input" id="sea-edit-due-${p.id}" type="date" value="${esc(isoDue(p.due))}"></label>
+          ${arabicDateField("sea-edit-due-" + p.id, isoDue(p.due), "ميعاد الاستحقاق")}
           <label>حجز شهري يدوي (اختياري) <input class="field-input" id="sea-edit-monthly-${p.id}" type="number" min="1" inputmode="numeric" value="${p.monthlyOverride || ""}"></label>
         </div>
         <div class="btn-row wrap">
@@ -1090,7 +1090,7 @@ function renderSeasonal() {
     <div class="field"><label for="seaTemplate">القالب</label><select id="seaTemplate" class="field-input">${Object.entries(SEASONAL_TEMPLATE_LABELS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
     <div class="field"><label for="seaName">اسم المصروف الموسمي</label><input class="input" id="seaName" type="text" placeholder="مثال: دخول مدارس سبتمبر"></div>
     <div class="field"><label for="seaTarget">الهدف (${curLabel()})</label><input class="input" id="seaTarget" type="number" min="1" inputmode="numeric" placeholder="8000"></div>
-    <div class="field"><label for="seaDue">ميعاد الاستحقاق</label><input class="input" id="seaDue" type="date"></div>
+    <div class="field">${arabicDateField("seaDue", "", "ميعاد الاستحقاق")}</div>
     <div class="field"><label for="seaOverride">حجز شهري يدوي (اختياري — اتركه فاضياً للحساب التلقائي)</label><input class="input" id="seaOverride" type="number" min="1" inputmode="numeric" placeholder=""></div>
     <button class="btn" id="addSeaBtn" type="button">+ إضافة خطة موسمية</button>
   </div>` : `<div class="card"><p class="due">إضافة الخطط والتسجيل للأب فقط — أنت تشوف الخطط بس.</p></div>`}
@@ -2085,6 +2085,29 @@ function renderSearch() {
   </div>
   <div id="searchResults">${renderSearchResults()}</div>
   <p class="due" style="margin-top:8px">${String(searchQuery).trim() ? `النتايج: ${count}` : "البحث محلي على الجهاز — بيشتغل أوفلاين."}</p>`;
+}
+
+// حقل تاريخ عربي: يوم/شهر/سنة نصاً (بدل mm/dd/yyyy بتاع المتصفح) وبنخزّن ISO
+function arDateDisplay(iso) {
+  const s2 = String(iso || "").trim();
+  const m = s2.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : s2;
+}
+function parseArabicDate(value) {
+  const s2 = String(value || "").trim();
+  if (!s2) return "";
+  let m = s2.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+  if (m) {
+    const d = Number(m[1]), mo = Number(m[2]), y = Number(m[3]);
+    const dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+    return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s2)) return s2;
+  return null;
+}
+function arabicDateField(id, value, labelText) {
+  return `<label>${labelText} <input class="field-input" id="${id}" type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="يوم/شهر/سنة" value="${esc(arDateDisplay(value))}"></label>`;
 }
 
 function renderExpenses() {
@@ -4181,7 +4204,7 @@ function bindScreenEvents(route) {
       const nameEl = $("#seaName");
       const dueEl = $("#seaDue");
       if (nameEl && !nameEl.value) nameEl.value = d.name;
-      if (dueEl && !dueEl.value) dueEl.value = d.due;
+      if (dueEl && !dueEl.value) dueEl.value = arDateDisplay(d.due);
     });
     const addBtn = $("#addSeaBtn");
     if (addBtn) addBtn.addEventListener("click", () => {
@@ -4190,7 +4213,11 @@ function bindScreenEvents(route) {
         p = Store.addSeasonalPlan({
           name: $("#seaName").value,
           target: Math.max(0, parseInt($("#seaTarget").value, 10) || 0),
-          due: $("#seaDue").value,
+          due: (() => {
+            const parsed = parseArabicDate($("#seaDue").value);
+            if (parsed === null) throw new Error("التاريخ مش مفهوم — اكتبه يوم/شهر/سنة");
+            return parsed;
+          })(),
           template: $("#seaTemplate").value,
           monthlyOverride: Math.max(0, parseInt($("#seaOverride").value, 10) || 0) || null
         });
@@ -4242,7 +4269,11 @@ function bindScreenEvents(route) {
         Store.updateSeasonalPlan(id, {
           name: nameEl ? nameEl.value : "",
           target: targetEl ? parseInt(targetEl.value, 10) || 0 : 0,
-          due: dueEl ? dueEl.value : "",
+          due: (() => {
+            const parsed = parseArabicDate(dueEl ? dueEl.value : "");
+            if (parsed === null) throw new Error("التاريخ مش مفهوم — اكتبه يوم/شهر/سنة");
+            return parsed;
+          })(),
           monthlyOverride: monthlyEl ? parseInt(monthlyEl.value, 10) || 0 : 0
         });
         editSeaId = null;
