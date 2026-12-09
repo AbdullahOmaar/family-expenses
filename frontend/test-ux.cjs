@@ -41,7 +41,7 @@ check("مفيش رابط بلا هدف", deadAnchors.length === 0, deadAnchors.s
 // كل شاشة مذكورة في ROUTES ليها رسم
 const rb = appSrc.slice(appSrc.indexOf("const ROUTES = {"));
 const routes = [...rb.slice(0, rb.indexOf("};")).matchAll(/^\s{2}([a-z]+):\s*\{\s*el:\s*"([^"]+)"/gm)];
-check("عدد الشاشات ٣٠", routes.length === 30, String(routes.length));
+check("عدد الشاشات ٣١", routes.length === 31, String(routes.length));
 
 
 // عبارات تدل إن الشاشة بتقول للمستخدم يعمل إيه لما مفيش بيانات
@@ -936,6 +936,59 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     d.querySelector('[data-rec-history="' + rB.id + '"]').click();
     check("سجل الدفع بيفتح", d.getElementById("screen-bills").textContent.includes("سجل الدفع"), "مفتحش");
     w.eval("recHistoryId = null");
+
+    // ---------- ٣١) مصفوفة الصلاحيات (0035): مين يعدّل إيه ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    const permDflt = Store.permissions();
+    check("افتراضي: الأب بيعدّل الأربع مناطق", ["bills", "budgets", "goals", "settings"].every((x) => permDflt.father[x] === true), JSON.stringify(permDflt.father));
+    check("افتراضي: الأولاد عرض فقط", ["bills", "budgets", "goals", "settings"].every((x) => permDflt.kids[x] === false), JSON.stringify(permDflt.kids));
+    w.location.hash = "#/perms";
+    showScreen("perms");
+    check("شاشة الصلاحيات فيها 12 خلية", d.querySelectorAll("#screen-perms [data-perm-role]").length === 12, String(d.querySelectorAll("#screen-perms [data-perm-role]").length));
+    check("المصفوفة بتعرض الأدوار التلاتة", ["father", "mother", "kids"].every((r) => !!d.querySelector('#screen-perms [data-perm-role="' + r + '"]')), "دور ناقص");
+    const fChip = d.querySelector('#screen-perms [data-perm-role="father"][data-perm-area="bills"]');
+    check("صف الأب مقفول (مايقفلش نفسه)", !!fChip && fChip.disabled === true, "مش مقفول");
+    const mBud = d.querySelector('#screen-perms [data-perm-role="mother"][data-perm-area="budgets"]');
+    check("خلية الأم/ميزانيات ظاهرة", !!mBud, "مفيش");
+    check("الأم مش بتعدّل الميزانيات افتراضيًا", !!mBud && mBud.getAttribute("aria-pressed") === "false", mBud && mBud.getAttribute("aria-pressed"));
+    mBud.click();
+    check("التبديل اتحفظ في المخزن", Store.permissions().mother.budgets === true, String(Store.permissions().mother.budgets));
+    check("نص التأكيد ظهر", (d.getElementById("permStatus") || {}).textContent.indexOf("اتحفظ") !== -1, (d.getElementById("permStatus") || {}).textContent);
+    check("المصفوفة محفوظة في الحالة", !!Store.state.permissions && Store.state.permissions.mother.budgets === true, "مش محفوظة");
+    const mBud2 = d.querySelector('#screen-perms [data-perm-role="mother"][data-perm-area="budgets"]');
+    mBud2.click();
+    check("التبديل رجع تاني (off)", Store.permissions().mother.budgets === false, String(Store.permissions().mother.budgets));
+
+    // الحساب النشط = الأولاد: الشاشات عرض فقط والحارس شغال
+    Store.setMember("kids");
+    check("الأولاد مش بيعدّلوا الفواتير", Store.canEdit("bills") === false, "بيعدّل");
+    check("الأولاد مش بيعدّلوا الأهداف", Store.canEdit("goals") === false, "بيعدّل");
+    w.location.hash = "#/bills";
+    showScreen("bills");
+    check("لافتة عرض فقط في الفواتير", d.getElementById("screen-bills").textContent.indexOf("عرض فقط في الفواتير") !== -1, "مفيش لافتة");
+    check("زرار إضافة فاتورة متعطّل", d.getElementById("addBillBtn").disabled === true, "شغال");
+    const goalsBefore = Store.goals().length;
+    check("مخزن: إضافة هدف مرفوضة للأولاد", Store.addGoal({ name: "هدف تجربة", target: 100 }) === null, "اتقبل");
+    check("مفيش هدف اتضاف", Store.goals().length === goalsBefore, String(Store.goals().length));
+    const someBill = Store.bills()[0];
+    check("مخزن: تعديل فاتورة مرفوض", !!someBill && Store.updateObligation(someBill.id, { amount: 1 }) === null, "اتقبل");
+    w.location.hash = "#/settings";
+    showScreen("settings");
+    check("إعدادات الأولاد مقفولة", d.getElementById("themeDark").disabled === true, "شغالة");
+    w.location.hash = "#/budgets";
+    showScreen("budgets");
+    const budgetSave = d.querySelector("[data-save-budget]");
+    check("حفظ حد الميزانية متعطّل", !!budgetSave && budgetSave.disabled === true, "شغال");
+
+    // الأب يرجع: كل حاجة تتفتح تاني
+    Store.setMember("father");
+    check("الأب يرجع يعدّل", Store.canEdit("goals") === true, "مقفول");
+    w.location.hash = "#/bills";
+    showScreen("bills");
+    check("زرار إضافة فاتورة رجع شغال", d.getElementById("addBillBtn").disabled === false, "مقفول");
+    check("لافتة عرض فقط اختفت", d.getElementById("screen-bills").textContent.indexOf("عرض فقط في الفواتير") === -1, "لسه موجودة");
+    Store.reset();
 
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));

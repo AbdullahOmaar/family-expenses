@@ -578,6 +578,7 @@ function renderBills() {
     <button class="icon-btn" type="button" aria-label="التنبيهات" data-bell>${icon("bell")}<span class="dot" aria-hidden="true"></span></button>
   </header>
 
+  ${permLockNotice("bills")}
   <div class="card blue-light bills-summary">
     <div class="total-label">فواتير هذا الشهر</div>
     <div class="total-value num">${fmt(t.total)} <span class="unit">${curLabel()}</span></div>
@@ -2551,7 +2552,62 @@ function renderRoles() {
   </div>
   <p class="role-note">${view.label}: ${view.note}</p>
   ${roleCard}
+  <a class="card hub-card" href="#/perms" style="text-decoration:none"><span class="icon-tile">${icon("users")}</span><div><div class="name">صلاحيات التعديل</div><div class="due">مين يعدّل إيه: فواتير، ميزانيات، أهداف، إعدادات</div></div></a>
   ${body}`;
+}
+
+/* ---------- 8ب) مصفوفة الصلاحيات (0035): مين يعدّل إيه — شاشة واحدة ---------- */
+// لافتة «عرض فقط» فوق شاشة القسم لما الدور الحالي مش مسموح له يعدّل.
+const PERM_AREA_LABELS = { bills: "الفواتير", budgets: "الميزانيات", goals: "الأهداف", settings: "الإعدادات" };
+function permLockNotice(area) {
+  if (Store.canEdit(area)) return "";
+  const label = PERM_AREA_LABELS[area] || area;
+  const roleLabel = ROLE_LABELS[Store.currentRole()] || "";
+  return `<div class="card perm-lock"><div class="list-row"><span class="icon-tile">${icon("info")}</span><div class="grow"><div class="name">عرض فقط في ${label}</div><div class="due">دورك (${roleLabel}) مش مسموح له يعدّل ${label} — التعديل بيتفتح من «صلاحيات التعديل».</div></div></div></div>`;
+}
+
+function renderPerms() {
+  const perms = Store.permissions();
+  const role = Store.currentRole();
+  const canChange = role === "father";
+  const areas = Store.permAreas();
+  const rows = ["father", "mother", "kids"].map((r) => {
+    const list = Store.editAreasFor(r);
+    const cells = areas.map((a) => {
+      const on = !!perms[r][a.id];
+      const locked = r === "father" || !canChange;
+      return `<button class="perm-chip${on ? " on" : ""}" type="button" data-perm-role="${r}" data-perm-area="${a.id}" aria-pressed="${on}" aria-label="${a.label}: ${on ? "تعديل" : "عرض فقط"}" ${locked ? "disabled" : ""}>${a.label}${on ? " ✓" : ""}</button>`;
+    }).join("");
+    const sub = r === "father"
+      ? "كل الأقسام — الأب دايمًا بيعدّل"
+      : list.length ? `بيعدّل: ${list.join(" • ")}` : "عرض فقط في كل الأقسام";
+    return `<div class="perm-row">
+      <div class="list-row" style="padding:0">
+        <span class="icon-tile ${r === role ? "mint" : ""}">${icon("users")}</span>
+        <div class="grow"><div class="name">${ROLE_LABELS[r]}${r === role ? " — دورك الحالي" : ""}</div><div class="due">${sub}</div></div>
+      </div>
+      <div class="perm-grid">${cells}</div>
+    </div>`;
+  }).join("");
+  const mine = Store.editAreasFor(role);
+  const all = areas.map((a) => a.label);
+  const rest = all.filter((l) => mine.indexOf(l) === -1);
+  return `
+  <header class="app-header">
+    <button class="icon-btn" data-go="roles" type="button" aria-label="رجوع لأدوار العائلة">${icon("back")}</button>
+    <div class="title-block"><h1>صلاحيات التعديل</h1><div class="sub">مين يعدّل إيه — أربع مناطق بس</div></div>
+  </header>
+
+  <div class="card blue-light">
+    <div class="total-label">دورك الحالي</div>
+    <div class="total-value" style="font-size:24px">${ROLE_LABELS[role]}</div>
+    <div class="due">${mine.length ? `بيعدّل: ${mine.join(" • ")}${rest.length ? ` • عرض فقط: ${rest.join(" • ")}` : ""}` : "عرض فقط في كل الأقسام"}</div>
+  </div>
+
+  <div class="section-title"><h2>المصفوفة</h2><span class="chip">3 أدوار × 4 مناطق</span></div>
+  <div class="card tight">${rows}</div>
+  <p class="due" id="permStatus">${canChange ? "دوس على أي قسم عشان تسمح بالتعديل أو تمنعه — بيتحفظ فورًا على الجهاز." : "المصفوفة بتتعدل من حساب الأب بس — إنت دلوقتي للعرض فقط."}</p>
+  <p class="due">دي صلاحيات التعديل فقط؛ مين يشوف إيه (خصوصية الديون وظرف المصروف) مكانها «أدوار العائلة».</p>`;
 }
 
 /* ---------- 9) أفراد الأسرة — حسابات محلية + صلاحيات (P2-13) ---------- */
@@ -2698,6 +2754,7 @@ function renderBudgets() {
     <div class="title-block"><h1>ميزانيات الشهر</h1><div class="sub">حد شهري لكل تصنيف — وتنبيه عند ${Store.settings().budgetWarnPct}% و100%</div></div>
   </header>
 
+  ${permLockNotice("budgets")}
   <p class="due">الحدود يدوية — بتتحدد هنا بس، وبلا اقتراح تلقائي من التاريخ. التنبيه داخل التطبيق فقط (بلا إشعارات نظام). تجاوز الحد لا يمنع التسجيل أبداً.</p>
   ${cards}`;
 }
@@ -2809,6 +2866,7 @@ function renderGoals() {
     <div class="title-block"><h1>أهداف الادخار</h1><div class="sub">هدف لكل حاجة كبيرة — وتقدم واضح</div></div>
   </header>
 
+  ${permLockNotice("goals")}
   <p class="due">الادخار تخصيص محلي فقط — لا حساب بنكي ولا تحويل فعلي؛ الإضافة تسجيل فقط ولا تخصم من المتاح (المتاح هذا الأسبوع: <span class="num">${fmt(weekly)}</span> ${curLabel()}). الأهداف عائلية — ظاهرة لكل الأفراد. التاريخ المستهدف للعرض فقط. لو المدخر تجاوز الهدف تظهر النسبة الحقيقية والشريط يقف عند 100%. اكتمال الهدف لا يحذفه — يفضل ظاهراً بعلامة «اكتمل الهدف»؛ والحذف يدوي فقط.</p>
   ${cards || `<p class="due empty-note">لسه مفيش أهداف — أضف أول هدف تحت.</p>`}
   ${addForm}`;
@@ -3360,6 +3418,8 @@ function renderSettings() {
     <div class="title-block"><h1>الإعدادات</h1><div class="sub">راتبك، عملتك، حدود التنبيه، والنسخ الاحتياطي</div></div>
   </header>
 
+  ${permLockNotice("settings")}
+  <a class="card" href="#/perms" style="text-decoration:none"><div class="list-row"><span class="icon-tile">${icon("users")}</span><div class="grow"><div class="name">صلاحيات التعديل</div><div class="due">مين يعدّل إيه: فواتير، ميزانيات، أهداف، إعدادات</div></div></div></a>
   <p class="due">كل حاجة بتتحفظ في الجهاز فورًا، وبتتزامن مع سيرفر العيلة لما تتصل؛ العملة تسمية فقط بلا تحويل؛ اللغة عربي فقط في v1؛ يوم القبض يُخزَّن ويُعرض فقط — دورة الشهر تقويمية.</p>
 
   <div class="section-title"><h2>الشكل</h2></div>
@@ -3577,6 +3637,7 @@ const ROUTES = {
   reminders: { el: "screen-reminders", render: renderReminders, title: "مصاريف العيلة والفواتير — التذكيرات" },
   report: { el: "screen-report", render: renderReport, title: "مصاريف العيلة والفواتير — التقرير الشهري" },
   roles: { el: "screen-roles", render: renderRoles, title: "مصاريف العيلة والفواتير — أدوار العائلة" },
+  perms: { el: "screen-perms", render: renderPerms, title: "مصاريف العيلة والفواتير — صلاحيات التعديل" },
   members: { el: "screen-members", render: renderMembers, title: "مصاريف العيلة والفواتير — أفراد الأسرة" },
   budgets: { el: "screen-budgets", render: renderBudgets, title: "مصاريف العيلة والفواتير — ميزانيات الشهر" },
   sharedbudget: { el: "screen-sharedbudget", render: renderSharedBudget, title: "مصاريف العيلة والفواتير — ميزانية العائلة المشتركة" },
@@ -3616,7 +3677,7 @@ function currentRoute() {
 // وتفاصيل الالتزام ← تبويب نوعه)؛ والقفل والتأهيل بلا تبويب.
 const ROUTE_TAB = {
   home: "home", installments: "installments", bills: "bills", add: "add",
-  manage: "home", reminders: "home", report: "home", roles: "home",
+  manage: "home", reminders: "home", report: "home", roles: "home", perms: "home",
   members: "home", budgets: "home", goals: "home", gold: "home",
   sms: "home", security: "home", settings: "home", receivables: "home",
   seasonal: "home", requests: "home", freed: "home", wallets: "home",
@@ -3662,6 +3723,25 @@ function updateNavBadges() {
   });
 }
 
+// الصلاحيات (0035): لو الدور مش مسموح له يعدّل القسم، عناصر الإدخال في الشاشة
+// بتتعطّل (روابط التنقل والرجوع بتفضل شغالة) — واللافتة فوق بتشرح السبب.
+const PERM_AREA_BY_ROUTE = { bills: "bills", budgets: "budgets", sharedbudget: "budgets", goals: "goals", settings: "settings" };
+function applyPermLocks(route) {
+  const area = PERM_AREA_BY_ROUTE[route];
+  if (!area || Store.canEdit(area)) return;
+  const sec = document.getElementById(ROUTES[route].el);
+  if (!sec) return;
+  sec.querySelectorAll("input, select, textarea, button").forEach((el) => {
+    if (el.hasAttribute("data-go") || el.hasAttribute("data-bell")) return;
+    el.disabled = true;
+  });
+  // روابط الإجراء (زي «ادفع عبر سهل») بتتقفل كمان — مش زراير فمش بتتعطّل بالخاصية.
+  sec.querySelectorAll("a.btn").forEach((el) => {
+    el.setAttribute("aria-disabled", "true");
+    el.setAttribute("tabindex", "-1");
+  });
+}
+
 function showScreen(route) {
   applyTheme();
   applyDensity();
@@ -3686,6 +3766,7 @@ function showScreen(route) {
   document.title = ROUTES[route].title;
   window.scrollTo(0, 0);
   bindScreenEvents(route);
+  applyPermLocks(route);
   updateNavBadges();
 }
 
@@ -3974,6 +4055,22 @@ function bindScreenEvents(route) {
       toast("رجعت بيانات العرض الأولية");
       showScreen("report");
     });
+  }
+
+  // مصفوفة الصلاحيات (0035): تبديل إذن التعديل لأي دور — من حساب الأب بس.
+  if (route === "perms") {
+    $$("[data-perm-role]").forEach((b) => b.addEventListener("click", () => {
+      const role = b.dataset.permRole;
+      const area = b.dataset.permArea;
+      const was = !!(Store.permissions()[role] || {})[area];
+      Store.setPermission(role, area, !was);
+      showScreen("perms");
+      const st = $("#permStatus");
+      if (st) {
+        const areaLabel = (Store.permAreas().find((x) => x.id === area) || {}).label || area;
+        st.textContent = `اتحفظ: ${ROLE_LABELS[role] || role} — ${areaLabel}: ${was ? "عرض فقط" : "تعديل"}`;
+      }
+    }));
   }
 
   if (route === "roles") {

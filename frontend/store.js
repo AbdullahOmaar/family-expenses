@@ -10,6 +10,27 @@ const STORE_KEY = "idea07-v1";
 // مفتاح منفصل لنسخة الدخول التجريبي — بيانات المستخدم (idea07-v1) لا تُمس أبداً أثناء التجريبي.
 const DEMO_KEY = "idea07-v1-demo";
 
+// ---------- مصفوفة الصلاحيات (0035): مين يعدّل إيه ----------
+// أربع مناطق بس: فواتير / ميزانيات / أهداف / إعدادات.
+// الرؤية (مين يشوف إيه) حاجة تانية — مكانها «أدوار العائلة».
+const PERM_AREAS = [
+  { id: "bills", label: "فواتير" },
+  { id: "budgets", label: "ميزانيات" },
+  { id: "goals", label: "أهداف" },
+  { id: "settings", label: "إعدادات" },
+];
+const PERM_ROLES = ["father", "mother", "kids"];
+const PERM_DEFAULTS = {
+  father: { bills: true, budgets: true, goals: true, settings: true },
+  mother: { bills: true, budgets: false, goals: true, settings: false },
+  kids: { bills: false, budgets: false, goals: false, settings: false },
+};
+function defaultPermissions() {
+  const out = {};
+  PERM_ROLES.forEach((r) => { out[r] = Object.assign({}, PERM_DEFAULTS[r]); });
+  return out;
+}
+
 const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 const AR_MONTH_IDX = { "يناير": 0, "فبراير": 1, "مارس": 2, "أبريل": 3, "مايو": 4, "يونيو": 5, "يوليو": 6, "أغسطس": 7, "سبتمبر": 8, "أكتوبر": 9, "نوفمبر": 10, "ديسمبر": 11 };
 
@@ -129,6 +150,10 @@ const Store = {
             }
             if (!this.state.currentMember || !this.memberById(this.state.currentMember)) {
               this.state.currentMember = "father";
+            }
+            // مصفوفة الصلاحيات (0035): حالة قديمة بلا مصفوفة تاخد الافتراضي.
+            if (!this.state.permissions || typeof this.state.permissions !== "object") {
+              this.state.permissions = defaultPermissions();
             }
             if (!this.state.budgets || typeof this.state.budgets !== "object") {
               this.state.budgets = JSON.parse(JSON.stringify(SEED.budgets));
@@ -605,6 +630,7 @@ const Store = {
     return b.payments.slice().sort((a, b2) => (a.date < b2.date ? 1 : a.date > b2.date ? -1 : 0));
   },
   skipBillNext(id, today) {
+    if (!this.canEdit("bills")) return null; // صلاحيات (0035)
     const b = this.bills().find((x) => x.id === id);
     if (!b) return null;
     const due = this.recurringNextDue(b, today || new Date());
@@ -621,6 +647,7 @@ const Store = {
 
   // تسجيل الاستحقاق القادم يدوياً بضغطة (من غير انتظار التاريخ).
   postRecurringNow(id, today) {
+    if (!this.canEdit("bills")) return null; // صلاحيات (0035)
     const b = this.bills().find((x) => x.id === id);
     if (!b) return null;
     const due = this.recurringNextDue(b, today || new Date());
@@ -2096,6 +2123,7 @@ const Store = {
   },
 
   addObligation(data) {
+    if (!this.canEdit("bills")) return null; // صلاحيات (0035)
     // المعرف فريد دائماً (وقت + عشوائي) — بدونه تتصادم معرفات الالتزامات
     // المضافة في نفس الميلي ثانية، فيلغي/يعدّل byId الالتزام الخطأ.
     const o = Object.assign({ id: "ob-" + Date.now() + "-" + Math.floor(Math.random() * 100000), status: "due" }, data);
@@ -2105,6 +2133,7 @@ const Store = {
   },
 
   updateObligation(id, patch) {
+    if (!this.canEdit("bills")) return null; // صلاحيات (0035)
     const o = this.byId(id);
     if (!o) return null;
     const paidChanged = (o.kind === "installment" || o.kind === "school") && typeof patch.paid === "number" && patch.paid !== o.paid;
@@ -2119,6 +2148,7 @@ const Store = {
   },
 
   deleteObligation(id) {
+    if (!this.canEdit("bills")) return false; // صلاحيات (0035)
     const o = this.byId(id);
     // حذف/إغلاق قسط مبكراً يحرّر مبلغه الشهري (قرار 6)؛
     // والمتخطَّى/المتأخر لا يحرّر شيئاً — والقسط المكتمل
@@ -2130,6 +2160,7 @@ const Store = {
   },
 
   togglePaid(id) {
+    if (!this.canEdit("bills")) return null; // صلاحيات (0035)
     const o = this.byId(id);
     if (!o) return null;
     if (o.status === "paid") {
@@ -2231,6 +2262,53 @@ const Store = {
   setRole(role) {
     this.state.role = role;
     this.save();
+  },
+
+  // ---------- مصفوفة الصلاحيات (0035) ----------
+  permAreas() { return PERM_AREAS.map((a) => Object.assign({}, a)); },
+
+  // المصفوفة المحفوظة مدموجة على الافتراضي — أي دور أو منطقة ناقصة تاخد الافتراضي.
+  permissions() {
+    const saved = this.state.permissions && typeof this.state.permissions === "object" ? this.state.permissions : {};
+    const out = defaultPermissions();
+    PERM_ROLES.forEach((role) => {
+      const row = saved[role];
+      if (!row || typeof row !== "object") return;
+      PERM_AREAS.forEach((a) => { if (typeof row[a.id] === "boolean") out[role][a.id] = row[a.id]; });
+    });
+    // الأب دايمًا بيعدّل كل حاجة — مايقفلش الحساب الأساسي على نفسه.
+    PERM_AREAS.forEach((a) => { out.father[a.id] = true; });
+    return out;
+  },
+
+  // الدور اللي بيستخدم التطبيق دلوقتي: الحساب النشط، وإلا الدور المختار.
+  currentRole() {
+    const m = this.currentMemberObj();
+    return (m && m.role) || this.state.role || "father";
+  },
+
+  // هل الدور الحالي مسموح له يعدّل المنطقة دي؟
+  canEdit(area) {
+    const row = this.permissions()[this.currentRole()];
+    return !!(row && row[area]);
+  },
+
+  // تعديل المصفوفة من حساب الأب فقط؛ أي دور تاني للعرض فقط.
+  setPermission(role, area, can) {
+    if (this.currentRole() !== "father") return this.permissions();
+    if (PERM_ROLES.indexOf(role) === -1 || role === "father") return this.permissions();
+    if (!PERM_AREAS.some((a) => a.id === area)) return this.permissions();
+    const p = this.permissions();
+    p[role][area] = !!can;
+    this.state.permissions = p;
+    this.save();
+    return p;
+  },
+
+  // أسماء الأقسام اللي الدور بيعدّلها — للنص المختصر في الشاشة.
+  editAreasFor(role) {
+    const row = this.permissions()[role] || {};
+    return PERM_AREAS.filter((a) => row[a.id]).map((a) => a.label);
   },
 
   // رؤية الدور: ما الذي يراه كل دور؟ (تُحسب من الصلاحية — الدور يحددها افتراضياً)
@@ -2370,6 +2448,7 @@ const Store = {
   },
 
   setBudget(category, limit) {
+    if (!this.canEdit("budgets")) return null; // صلاحيات (0035)
     if (!this.state.budgets) this.state.budgets = {};
     this.state.budgets[category] = Math.max(0, Math.floor(limit) || 0);
     this.save();
@@ -2402,6 +2481,7 @@ const Store = {
 
   // النصيب لا يتعدى المتاح: الإجمالي ناقص أنصبة الآخرين.
   setAllocation(memberId, n) {
+    if (!this.canEdit("budgets")) return null; // صلاحيات (0035)
     if (!this.state.sharedBudget) this.state.sharedBudget = { total: 0, allocations: {} };
     if (!this.state.sharedBudget.allocations) this.state.sharedBudget.allocations = {};
     const a = this.state.sharedBudget.allocations;
@@ -2448,6 +2528,7 @@ const Store = {
   },
 
   addGoal(data) {
+    if (!this.canEdit("goals")) return null; // صلاحيات (0035)
     const g = {
       id: "goal-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8),
       name: (data.name || "هدف جديد").trim(),
@@ -2462,6 +2543,7 @@ const Store = {
   },
 
   updateGoal(id, patch) {
+    if (!this.canEdit("goals")) return null; // صلاحيات (0035)
     const g = this.goalById(id);
     if (!g) return null;
     if (patch.name !== undefined) g.name = String(patch.name).trim() || g.name;
@@ -2474,6 +2556,7 @@ const Store = {
   },
 
   deleteGoal(id) {
+    if (!this.canEdit("goals")) return false; // صلاحيات (0035)
     const before = this.goals().length;
     this.state.goals = this.goals().filter((g) => g.id !== id);
     this.save();
@@ -2482,6 +2565,7 @@ const Store = {
 
   // إضافة مبلغ للهدف (تخصيص فقط — لا تخصم من المتاح ولا تحوّل فلوس فعلياً).
   addToGoal(id, amount) {
+    if (!this.canEdit("goals")) return null; // صلاحيات (0035)
     const g = this.goalById(id);
     if (!g) return null;
     const v = Math.max(0, Math.floor(amount) || 0);

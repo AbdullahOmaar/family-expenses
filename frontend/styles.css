@@ -878,3 +878,20 @@ html[data-density="compact"] .list-row { padding: 9px 2px; gap: var(--s-2); }
 html[data-density="compact"] .section-title { margin: var(--s-3) 2px var(--s-1); }
 html[data-density="compact"] .hero-remaining .big { font-size: 34px; }
 html[data-density="compact"] .app { font-size: 15px; }
+
+/* ---------- مصفوفة الصلاحيات (0035) ---------- */
+.perm-row { padding: 10px 12px; border-bottom: 1px solid var(--card-border); }
+.perm-row:last-child { border-bottom: 0; }
+.perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.perm-chip {
+  border: 1px solid var(--card-border); background: var(--white); color: var(--ink);
+  border-radius: 12px; padding: 9px 8px; font: inherit; font-size: 13px; line-height: 1.3;
+  text-align: center; min-height: 40px;
+}
+.perm-chip.on { background: var(--mint); border-color: transparent; color: var(--mint-ink); font-weight: 700; }
+.perm-chip:disabled { opacity: .8; }
+a.btn[aria-disabled="true"] { pointer-events: none; }
+.perm-lock { border: 1px solid var(--blue-light); background: var(--blue-soft); }
+html[data-theme="dark"] .perm-chip { background: var(--surface-2); border-color: var(--border-strong); color: var(--ink); }
+html[data-theme="dark"] .perm-chip.on { background: var(--mint); border-color: transparent; color: var(--mint-ink); }
+html[data-theme="dark"] .perm-lock { background: var(--surface-2); border-color: var(--border-strong); }
