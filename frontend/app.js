@@ -1951,8 +1951,46 @@ function exportReport() {
 }
 
 /* ---------- 7) التقرير الشهري ---------- */
+/* ---------- التقرير: اختيار أي شهر + دونات توزيع المصاريف ---------- */
+let reportMonth = ""; // "" = الشهر الحالي، أو "YYYY-MM" لشهر فات
+
+function arMonthLabel(m) {
+  const parts = String(m || "").split("-");
+  const nm = AR_MONTH_NAMES[Number(parts[1]) - 1];
+  return ((nm || m) + " " + (parts[0] || "")).trim();
+}
+
+const DONUT_COLORS = ["#4B7BAF", "#E4735B", "#4FA98A", "#C9A227", "#8E6FB0", "#5A9BC4", "#D98BA4"];
+
+// دونات SVG: دايرة خلفية + شريحة لكل تصنيف (نسبة من إجمالي الشهر).
+function donutSvg(cats) {
+  const total = cats.reduce((a, c) => a + (Number(c.total) || 0), 0);
+  if (!total) return "";
+  let acc = 0;
+  const segs = cats.slice(0, 7).map((c, i) => {
+    const frac = (Number(c.total) || 0) / total;
+    const dash = (frac * 100).toFixed(2);
+    const off = (25 - acc * 100).toFixed(2);
+    acc += frac;
+    return `<circle class="seg" cx="21" cy="21" r="15.915" fill="none" stroke="${DONUT_COLORS[i % DONUT_COLORS.length]}" stroke-width="6" stroke-dasharray="${dash} ${(100 - frac * 100).toFixed(2)}" stroke-dashoffset="${off}"></circle>`;
+  }).join("");
+  return `<svg class="donut" viewBox="0 0 42 42" role="img" aria-label="توزيع المصاريف" style="width:118px;height:118px;flex:none"><circle class="ring" cx="21" cy="21" r="15.915" fill="none" stroke="#e6ebf3" stroke-width="6"></circle>${segs}</svg>`;
+}
+
+function reportMonthOptions(current) {
+  const months = Store.expenseMonths();
+  const now = monthKey(new Date());
+  if (months.indexOf(now) === -1) months.unshift(now);
+  return months.map((m) => `<option value="${m}"${m === current ? " selected" : ""}>${arMonthLabel(m)}</option>`).join("");
+}
+
 function renderReport() {
   const r = Store.report();
+  const mKey = reportMonth || monthKey(new Date());
+  const mLabel = arMonthLabel(mKey);
+  const mList = Store.filterExpenses({ month: mKey });
+  const mTotals = Store.expenseTotals(mList);
+  const mCats = Store.expenseCategoryTotals(mList);
   const diffLine = r.diff > 0
     ? `أكثر من ${r.lastMonth.month} بـ <span class="num">${fmt(r.diff)}</span> ${curLabel()}`
     : r.diff < 0
@@ -2002,9 +2040,25 @@ function renderReport() {
     ${r.gamayaIncome > 0 ? `<div class="weekly">دخل قبض جمعية: <span class="num">${fmt(r.gamayaIncome)}</span> ${curLabel()} (${r.gamayaIncomeCount} قبض هذا الشهر)</div>` : ""}
   </div>
 
-  ${renderServerReport()}
+  <div class="section-title"><h2>توزيع المصاريف</h2><span class="chip">${mLabel}</span></div>
+  <div class="card">
+    <div class="form-row">
+      <label class="field-label" for="reportMonthSel">الشهر</label>
+      <select class="input" id="reportMonthSel">${reportMonthOptions(mKey)}</select>
+    </div>
+    ${mTotals.count ? `<div style="display:flex;gap:var(--s-4);align-items:center">
+      ${donutSvg(mCats)}
+      <div class="grow">${mCats.slice(0, 7).map((c, i) => `<div class="list-row" style="padding:4px 0">
+        <span class="icon-tile" style="background:${DONUT_COLORS[i % DONUT_COLORS.length]}"></span>
+        <div class="grow"><div class="name">${esc(c.category)}</div><div class="due">${Math.round((c.total / mTotals.total) * 100)}% من الشهر</div></div>
+        <div class="end"><div class="amount num">${fmt(c.total)}</div></div>
+      </div>`).join("")}</div>
+    </div>
+    <p class="due" style="margin-top:8px">مصاريف ${mLabel}: <span class="num">${fmt(mTotals.total)}</span> ${curLabel()} في ${mTotals.count} مصروف.</p>`
+    : `<p class="due empty-note">مفيش مصاريف مسجلة في ${mLabel} — جرّب شهر تاني من القائمة.</p>`}
+  </div>
 
-  ${trendHtml}
+  ${renderServerReport()}
 
   ${trendHtml}
 
@@ -2081,43 +2135,7 @@ function renderSearchResults() {
     g.rows.push(r);
   });
   return groups.map((g) => `<div class="section-title"><h2>${g.name}</h2><span class="chip">${g.rows.length}</span></div>
-  <div class="card tight">${g.rows.map((r) => `<a class="list-row" href="${r.href}" style="text-decoration:none;color:inherit"><span class="icon-tile">${icon("clipboard")}</span><div class="grow"><div class="name">${esc(r.title)}</div><div class="due">${esc(r.sub)}</div></div><div class="end"><div class="amount num">${fmt(r.amount)}</div></div></a>`).join("")}</div>`).join("");
-}
-
-function renderSearch() {
-  const count = String(searchQuery).trim() ? Store.globalSearch(searchQuery).length : 0;
-  return `
-  <header class="app-header">
-    <button class="icon-btn" data-go="home" type="button" aria-label="رجوع للرئيسية">${icon("back")}</button>
-    <div class="title-block"><h1>بحث شامل</h1><div class="sub">التزامات ومصاريف ومستحقات وأهداف ومحافظ — مكان واحد</div></div>
-  </header>
-  <div class="card form-card">
-    <label class="field-label" for="globalSearchInput">ابحث في كل حاجة</label>
-    <input class="input" id="globalSearchInput" type="search" placeholder="مثال: تلاجة" value="${esc(searchQuery)}" autocomplete="off">
-  </div>
-  <div id="searchResults">${renderSearchResults()}</div>
-  <p class="due" style="margin-top:8px">${String(searchQuery).trim() ? `النتايج: ${count}` : "البحث محلي على الجهاز — بيشتغل أوفلاين."}</p>`;
-}
-
-/* ---------- بحث شامل: الالتزامات والمصاريف والمستحقات والأهداف والمحافظ ---------- */
-let searchQuery = "";
-
-function renderSearchResults() {
-  if (!String(searchQuery).trim()) {
-    return `<div class="card"><p class="due empty-note">اكتب اسم التزام أو تصنيف مصروف أو محفظة. البحث بيشمل الالتزامات والمصاريف والمستحقات والأهداف والمحافظ — مثال: «تلاجة» أو «ترفيه».</p></div>`;
-  }
-  const rows = Store.globalSearch(searchQuery);
-  if (!rows.length) {
-    return `<div class="card"><p class="due empty-note">مفيش نتايج عن «${esc(searchQuery)}» — جرّب كلمة أقصر أو جزء من الاسم.</p></div>`;
-  }
-  const groups = [];
-  rows.forEach((r) => {
-    let g = groups.find((x) => x.name === r.group);
-    if (!g) { g = { name: r.group, rows: [] }; groups.push(g); }
-    g.rows.push(r);
-  });
-  return groups.map((g) => `<div class="section-title"><h2>${g.name}</h2><span class="chip">${g.rows.length}</span></div>
-  <div class="card tight">${g.rows.map((r) => `<a class="list-row" href="${r.href}" style="text-decoration:none;color:inherit"><span class="icon-tile">${icon("clipboard")}</span><div class="grow"><div class="name">${esc(r.title)}</div><div class="due">${esc(r.sub)}</div></div><div class="end"><div class="amount num">${fmt(r.amount)}</div></div></a>`).join("")}</div>`).join("");
+  <div class="card tight">${g.rows.map((r) => `<a class="list-row" href="#${String(r.href).replace(/^#/, "")}" style="text-decoration:none;color:inherit"><span class="icon-tile">${icon("clipboard")}</span><div class="grow"><div class="name">${esc(r.title)}</div><div class="due">${esc(r.sub)}</div></div><div class="end"><div class="amount num">${fmt(r.amount)}</div></div></a>`).join("")}</div>`).join("");
 }
 
 function renderSearch() {
@@ -3351,7 +3369,6 @@ const ROUTES = {
   debtplan: { el: "screen-debtplan", render: renderDebtPlan, title: "مصاريف العيلة والفواتير — خطة سداد الديون" },
   expenses: { el: "screen-expenses", render: renderExpenses, title: "مصاريف العيلة والفواتير — سجل المصاريف" },
   search: { el: "screen-search", render: renderSearch, title: "مصاريف العيلة والفواتير — بحث شامل" },
-  search: { el: "screen-search", render: renderSearch, title: "مصاريف العيلة والفواتير — بحث شامل" },
 };
 
 function currentRoute() {
@@ -3607,6 +3624,8 @@ function bindScreenEvents(route) {
       }
       if (typeof window.print === "function") window.print();
     });
+    const rmSel = $("#reportMonthSel");
+    if (rmSel) rmSel.addEventListener("change", () => { reportMonth = rmSel.value; showScreen("report"); });
     const exportBtn = $("#exportBtn");
     if (exportBtn) exportBtn.addEventListener("click", async () => {
       if (cloudOn()) {
