@@ -293,6 +293,14 @@ function renderHome() {
     <div class="weekly">المتاح هذا الأسبوع: <span class="num">${fmt(Store.weeklyAvailable(today))}</span> ${curLabel()}</div>
   </div>
 
+  ${(() => {
+    const alerts = Store.budgetAlerts(today);
+    if (!alerts.length) return "";
+    const over = alerts.filter((a) => a.state === "over");
+    const head = over.length ? `${over.length} تصنيف تعدّى الحد` : `${alerts.length} تصنيف قرب من الحد`;
+    const detail = alerts.map((a) => `${esc(a.category)} ${a.pct}%`).join(" · ");
+    return `<a class="card" href="#/budgets" style="text-decoration:none;border:2px solid var(--coral-ink)"><div class="list-row" style="border-bottom:none"><span class="icon-tile">${icon("bell")}</span><div class="grow"><div class="name">${head}</div><div class="due">${detail}</div></div></div></a>`;
+  })()}
   ${(() => { const m = Store.currentMemberObj(); const n = Store.pendingRequests().length; return (m && m.role === "father" && n > 0) ? `<a class="card" href="#/requests" style="text-decoration:none"><div class="list-row"><span class="icon-tile">${icon("users")}</span><div class="grow"><div class="name">طلبات معلقة: ${n}</div><div class="due">الأولاد طلبوا مصروفاً من ظرفهم — راجع ووافق أو ارفض</div></div></div></a>` : ""; })()}
   ${(() => { const t = Store.freedTotal(); return t > 0 ? `<a class="card" href="#/freed" style="text-decoration:none"><div class="list-row"><span class="icon-tile">${icon("wallet")}</span><div class="grow"><div class="name">تحرر ${fmt(t)} شهرياً — بلا تخصيص</div><div class="due">قسط انتهى — أعد توزيع مبلغه الشهري</div></div></div></a>` : ""; })()}
 
@@ -801,6 +809,7 @@ function renderManage() {
       </label>
     </div>
     <div class="btn-row"><button class="btn ${manageOnlyOverdue ? "" : "secondary"}" id="manageOverdueBtn" type="button">${manageOnlyOverdue ? "متأخر بس ✓" : "متأخر بس"}</button></div>
+    <div class="btn-row"><button class="btn secondary" id="manageCsvBtn" type="button">تصدير المعروض CSV</button></div>
     <p class="due">المعروض: ${filtered.length} من ${all.length}</p>
   </div>
   ${filtered.length
@@ -1927,6 +1936,25 @@ function expensesCSV(rows) {
     return [e.date, e.category, e.amount, w ? w.name : "", m ? m.name : ""].map(cell).join(",");
   });
   // BOM في الأول عشان Excel يقرأ العربي صح.
+  return "\uFEFF" + [head.map(cell).join(",")].concat(lines).join("\n");
+}
+
+// CSV للالتزامات المعروضة في شاشة الإدارة.
+function obligationsCSV(rows) {
+  const head = ["الاسم", "النوع", "الجهة", "المبلغ", "الاستحقاق", "الحالة", "مدفوع", "الإجمالي", "خاص"];
+  const cell = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+  const statusAr = (o) => (o.status === "paid" ? "مدفوع" : o.status === "skipped" ? "متخطى" : "متبقي");
+  const lines = (rows || []).map((o) => [
+    o.name,
+    KIND_LABELS[o.kind] || o.kind,
+    o.entity || o.child || o.toWhom || "",
+    Store.obligationAmount(o),
+    o.due || "",
+    statusAr(o),
+    o.paid != null ? o.paid : "",
+    o.total != null ? o.total : "",
+    o.private ? "نعم" : "لا",
+  ].map(cell).join(","));
   return "\uFEFF" + [head.map(cell).join(",")].concat(lines).join("\n");
 }
 
@@ -3129,6 +3157,13 @@ function bindScreenEvents(route) {
     if (mOver) mOver.addEventListener("click", () => { manageOnlyOverdue = !manageOnlyOverdue; showScreen("manage"); });
     const mClear = $("[data-clear-manage]");
     if (mClear) mClear.addEventListener("click", () => { manageQuery = ""; manageKind = ""; manageOnlyOverdue = false; showScreen("manage"); });
+    const mCsv = $("#manageCsvBtn");
+    if (mCsv) mCsv.addEventListener("click", () => {
+      const rows = Store.searchObligations({ q: manageQuery, kind: manageKind, overdueOnly: manageOnlyOverdue, today: new Date() });
+      if (!rows.length) { toast("مفيش صفوف تتصدّر بالفلتر الحالي"); return; }
+      downloadFile("obligations-" + (manageKind || "all") + ".csv", obligationsCSV(rows), "text/csv;charset=utf-8");
+      toast(`نزل ملف CSV فيه ${rows.length} التزام`);
+    });
 
     $$("[data-toggle-paid]").forEach((b) => b.addEventListener("click", () => {
       const o = Store.togglePaid(b.dataset.togglePaid);

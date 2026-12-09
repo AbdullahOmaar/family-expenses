@@ -133,6 +133,8 @@ main {
 }
 .card.soft { background: var(--blue-soft); border-color: transparent; }
 .card.blue-light { background: var(--blue-light); border-color: transparent; }
+/* كارت على شكل رابط: بدون display:block بيفضل inline والبوردر بيتقطع حتت */
+a.card { display: block; text-decoration: none; color: inherit; }
 
 .section-title {
   display: flex;

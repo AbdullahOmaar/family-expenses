@@ -397,6 +397,31 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     showScreen("report");
     check("التقرير فيه رسم اتجاه ٦ شهور", d.getElementById("screen-report").textContent.includes("اتجاه آخر ٦ شهور"), "مفيش");
 
+    // ---------- ١١) تنبيه الميزانية على اللوحة ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.addExpense(600, "ترفيه", "2026-12-03", {});
+    Store.setBudget("ترفيه", 500);
+    w.location.hash = "#/home";
+    showScreen("home");
+    const homeTxt = d.getElementById("screen-home").textContent;
+    check("اللوحة بتنبّه على تصنيف تعدّى الحد", homeTxt.includes("تعدّى الحد") && homeTxt.includes("ترفيه"), "مفيش تنبيه");
+    Store.setBudget("ترفيه", 5000);
+    showScreen("home");
+    check("التنبيه بيختفي لما الحد يرتفع", !d.getElementById("screen-home").textContent.includes("تعدّى الحد"), "لسه ظاهر");
+    Store.setBudget("ترفيه", 0);
+
+    // ---------- ١٢) تصدير الالتزامات CSV ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    const ocsv = w.eval("obligationsCSV")(Store.obligations());
+    const oLines = ocsv.trim().split("\n");
+    check("CSV الالتزامات: عناوين + سطر لكل التزام", oLines.length === Store.obligations().length + 1, oLines.length + " من " + Store.obligations().length);
+    check("CSV الالتزامات: BOM وأسماء وأنواع", ocsv.charCodeAt(0) === 0xFEFF && ocsv.includes("قسط التلاجة") && ocsv.includes("فاتورة"), "ناقص");
+    w.location.hash = "#/manage";
+    showScreen("manage");
+    check("زرار تصدير الالتزامات موجود", !!d.getElementById("manageCsvBtn"), "مفيش");
+
     // ---------- التقرير ----------
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
