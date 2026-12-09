@@ -491,6 +491,17 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     w.eval("manageSort = 'keep'");
     showScreen("manage");
 
+    // ---------- ١٧) ملخص الشهر للمشاركة ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.addExpense(600, "ترفيه", "2026-12-05", {});
+    const msum = w.eval("monthlySummaryText(new Date())");
+    check("ملخص الشهر فيه التزامات ومصاريف", msum.includes("التزامات الشهر") && msum.includes("مصاريف مسجلة"), msum.slice(0, 40));
+    check("ملخص الشهر فيه أكبر التصنيفات", msum.includes("ترفيه"), "مفيش ترفيه");
+    w.location.hash = "#/report";
+    showScreen("report");
+    check("زرار مشاركة ملخص الشهر موجود", !!d.getElementById("shareMonthBtn"), "مفيش زرار");
+
     // ---------- التقرير ----------
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));

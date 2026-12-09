@@ -1625,6 +1625,20 @@ function weeklySummaryText(today) {
   const dueLines = week.map((w) => `• ${w.ob.name}: ${fmt(Store.obligationAmount(w.ob))} ${curLabel()} — ${fmtDay(w.due)}${w.overdue ? ` — اتأخر ${w.overdueDays} يوم` : ""}`).join("\n");
   return `ملخص أسبوع مصاريف العيلة (${fmtDay(t)}): المتبقي بعد الحجز ${fmt(Store.remaining(t))} ${curLabel()}، والمتاح هذا الأسبوع ${fmt(Store.weeklyAvailable(t))} ${curLabel()}.\nاللي عليه الدور هذا الأسبوع:\n${dueLines || "مفيش التزامات هذا الأسبوع."}`;
 }
+// ملخص الشهر كنص جاهز للمشاركة على واتساب — أرقام الشهر من البيانات المحلية
+function monthlySummaryText(today) {
+  const t = today || new Date();
+  const r = Store.report();
+  const mKey = monthKey(t);
+  const exp = Store.expenseTotals(Store.filterExpenses({ month: mKey }));
+  const cats = Store.expenseCategoryTotals(Store.filterExpenses({ month: mKey })).slice(0, 3);
+  const catsLine = cats.length
+    ? cats.map((c) => `• ${c.category}: ${fmt(c.total)} ${curLabel()}`).join("\n")
+    : "مفيش مصاريف مسجلة الشهر ده.";
+  const diff = r.diff > 0 ? `أعلى ${fmt(r.diff)}` : r.diff < 0 ? `أقل ${fmt(-r.diff)}` : "زي الشهر اللي فات";
+  return `ملخص ${r.month} — مصاريف العيلة\nالتزامات الشهر: ${fmt(r.total)} ${curLabel()} (${diff} عن ${r.lastMonth.month})\nمصاريف مسجلة: ${fmt(exp.total)} ${curLabel()} في ${exp.count} مصروف\nأكبر التصنيفات:\n${catsLine}`;
+}
+
 function requestNotificationPermission() {
   if (typeof window === "undefined" || !window.Notification) return "unsupported";
   if (window.Notification.permission === "granted") return "granted";
@@ -1936,6 +1950,9 @@ function renderReport() {
   <p class="due" style="margin-top:4px">تصدير PDF عبر طباعة المتصفح — من نافذة الطباعة اختر «حفظ كـ PDF»؛ يعمل دون اتصال وبلا مكتبة إضافية.</p>
   <div class="btn-row">
     <button class="btn secondary" id="shareWeeklyBtn" type="button">مشاركة الملخص الأسبوعي على واتساب</button>
+  </div>
+  <div class="btn-row">
+    <button class="btn secondary" id="shareMonthBtn" type="button">مشاركة ملخص الشهر على واتساب</button>
   </div>
   <p class="due" style="margin-top:4px">مشاركة بضغطة واحدة بنص جاهز — بلا توصيل مجدول؛ والتوصيل المجدول يحتاج سيرفر.</p>
   <div class="btn-row">
@@ -3412,6 +3429,11 @@ function bindScreenEvents(route) {
         toast("تصدير السيرفر فشل: " + (res.error || "خطأ") + " — بنصدّر من الجهاز");
       }
       exportReport();
+    });
+    const shareMonthBtn = $("#shareMonthBtn");
+    if (shareMonthBtn) shareMonthBtn.addEventListener("click", () => {
+      openWaShare(monthlySummaryText(new Date()), "monthly-summary", null, "ملخص شهري");
+      showScreen("report");
     });
     const shareBtn = $("#shareWeeklyBtn");
     if (shareBtn) shareBtn.addEventListener("click", () => {
