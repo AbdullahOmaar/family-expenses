@@ -627,6 +627,23 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     showScreen("gold");
     check("شاشة الذهب والمدخرات فيها إجمالي المدخرات", d.body.textContent.includes("إجمالي المدخرات"), "ناقص");
 
+    // ---------- هدف المدخرات ----------
+    Store.setSavingsTarget(80000);
+    const sav2 = Store.savingsSummary();
+    check("نسبة المدخرات من الهدف محسوبة", sav2.pct === Math.round((sav2.total / 80000) * 100), `${sav2.pct}`);
+    check("الفاضل للهدف = الهدف - المدخرات (مش سالب)", sav2.remaining === Math.max(0, 80000 - sav2.total), String(sav2.remaining));
+    Store.setSavingsTarget(0);
+    check("هدف صفر = مفيش نسبة", Store.savingsSummary().pct === 0, String(Store.savingsSummary().pct));
+    Store.setSavingsTarget(80000);
+    w.location.hash = "#/gold";
+    showScreen("gold");
+    const savInp = d.getElementById("savTarget");
+    check("حقل هدف المدخرات موجود في الشاشة", !!savInp && !!d.getElementById("saveSavTarget"), "ناقص");
+    savInp.value = "120000";
+    d.getElementById("saveSavTarget").click();
+    check("حفظ الهدف من الشاشة بيكتب في الحالة", Store.savingsSummary().target === 120000, String(Store.savingsSummary().target));
+    Store.setSavingsTarget(80000);
+
     // ---------- التقرير ----------
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));

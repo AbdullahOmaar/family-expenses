@@ -2668,6 +2668,14 @@ function renderGold() {
     <div class="list-row"><span class="icon-tile">${icon("wallet")}</span><div class="grow"><div class="name">الذهب</div><div class="due">${Store.goldItems().length} قطعة بسعر الجرام اليدوي</div></div><div class="end"><div class="amount num">${fmt(sav.gold)}</div><div class="due">${curLabel()}</div></div></div>
     <div class="list-row"><span class="icon-tile">${icon("wallet")}</span><div class="grow"><div class="name">أرصدة المحافظ</div><div class="due">كاش وبنك ومحفظة إلكترونية</div></div><div class="end"><div class="amount num">${fmt(sav.wallets)}</div><div class="due">${curLabel()}</div></div></div>
     <div class="list-row"><span class="icon-tile">${icon("flag")}</span><div class="grow"><div class="name">أهداف الادخار</div><div class="due">المدفوع في الأهداف</div></div><div class="end"><div class="amount num">${fmt(sav.goals)}</div><div class="due">${curLabel()}</div></div></div>
+    ${sav.target ? `<div class="list-row"><span class="icon-tile">${icon("flag")}</span><div class="grow"><div class="name">هدف المدخرات</div><div class="due">فاضل <span class="num">${fmt(sav.remaining)}</span> ${curLabel()} للهدف</div></div><div class="end"><div class="amount num">${fmt(sav.target)}</div><div class="due">${sav.pct}%</div></div></div>
+    <div class="plan-progress"><div class="bar"><span style="width:${Math.min(100, sav.pct)}%"></span></div><span class="plan-pct num">${sav.pct}%</span></div>` : ""}
+    <div class="form-row" style="margin-top:10px">
+      <label>هدف المدخرات (${curLabel()})
+        <input class="field-input" type="number" min="0" id="savTarget" value="${sav.target}">
+      </label>
+    </div>
+    <div class="btn-row wrap"><button class="btn secondary" id="saveSavTarget" type="button">حفظ الهدف</button></div>
     <div class="filter-note">المدخرات عرض فقط — مش بتتخصم من المتبقي بعد الحجز، وبتتحدث لوحدها لما تضيف ذهب أو تغيّر رصيد محفظة أو تحوش في هدف.</div>
   </div>
 
@@ -3762,6 +3770,17 @@ function bindScreenEvents(route) {
       });
       toast("اتضاف هدف " + g.name);
       showScreen("goals");
+    });
+  }
+
+  if (route === "gold") {
+    const savBtn = document.getElementById("saveSavTarget");
+    if (savBtn) savBtn.addEventListener("click", () => {
+      const inp = document.getElementById("savTarget");
+      const v = inp ? Math.max(0, parseInt(inp.value, 10) || 0) : 0;
+      Store.setSavingsTarget(v);
+      toast(v ? `اتحفظ هدف المدخرات: ${fmt(v)} ${curLabel()}` : "اتمسح هدف المدخرات");
+      showScreen("gold");
     });
   }
 

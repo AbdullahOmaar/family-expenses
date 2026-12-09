@@ -2323,7 +2323,15 @@ const Store = {
     const gold = this.goldTotal();
     const wallets = (this.state.wallets || []).reduce((a, w) => a + Math.max(0, Math.floor(w.balance || 0)), 0);
     const goals = this.goals().reduce((a, g) => a + Math.max(0, Math.floor(g.saved || 0)), 0);
-    return { gold, wallets, goals, total: gold + wallets + goals };
+    const total = gold + wallets + goals;
+    const target = Math.max(0, Math.floor((this.state.savingsTarget || 0)) || 0);
+    return { gold, wallets, goals, total, target, pct: target ? Math.round((total / target) * 100) : 0, remaining: Math.max(0, target - total) };
+  },
+
+  setSavingsTarget(n) {
+    this.state.savingsTarget = Math.max(0, Math.floor(n) || 0);
+    this.save();
+    return this.state.savingsTarget;
   },
 
   addGoldItem(data) {
