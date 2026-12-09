@@ -597,6 +597,26 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     d.querySelector("[data-save-share]").click();
     check("حفظ النصيب من الشاشة بيكتب في الحالة", Store.allocationFor(sbInput.dataset.shareFor) === 777, String(Store.allocationFor(sbInput.dataset.shareFor)));
 
+    // ---------- الاشتراكات: التجديد الجاي وتكلفة السنة ----------
+    const t0 = new Date(2026, 11, 9); // 9 ديسمبر 2026
+    const pastSub = { id: "tsub", kind: "subscription", name: "اختبار", amount: 120, billing: "monthly", status: "due", due: "1 يناير" };
+    const nrPast = Store.subscriptionNextRenewal(pastSub, t0);
+    check("تاريخ تجديد عدّى بيتقدّم للدورة الجاية", !!nrPast && nrPast.getMonth() === 0 && nrPast.getFullYear() === 2027, String(nrPast));
+    const yearlySub = { id: "tsub2", kind: "subscription", name: "سنوي", amount: 1200, billing: "yearly", status: "due", due: "1 يناير" };
+    const nrY = Store.subscriptionNextRenewal(yearlySub, t0);
+    check("السنوي بيتقدّم سنة", !!nrY && nrY.getFullYear() === 2027 && nrY.getMonth() === 0, String(nrY));
+    const up30 = Store.subscriptionsUpcoming(30, t0);
+    check("التجديدات الجاية مرتبة بالأقرب", up30.every((x, i) => i === 0 || up30[i - 1].days <= x.days), up30.map((x) => x.days).join(","));
+    check("التجديدات الجاية جوه ٣٠ يوم بس", up30.every((x) => x.days >= 0 && x.days <= 30), up30.map((x) => x.days).join(","));
+    check("إجمالي الجاي = مجموع الخصومات", Store.subscriptionsUpcomingTotal(30, t0) === up30.reduce((a, x) => a + x.charge, 0), String(Store.subscriptionsUpcomingTotal(30, t0)));
+    const annualExpect = Store.subscriptions().filter((o) => o.status !== "cancelled").reduce((a, o) => a + (o.billing === "yearly" ? o.amount : Store.subscriptionMonthlyAmount(o) * 12), 0);
+    check("تكلفة السنة = مجموع الاشتراكات النشطة", Store.subscriptionsAnnualTotal() === annualExpect, `${Store.subscriptionsAnnualTotal()} vs ${annualExpect}`);
+    check("الملغاة مش بتتحسب في السنة", Store.subscriptionNextRenewal({ id: "x", status: "cancelled", due: "5 ديسمبر" }, t0) === null, "رجّع تاريخ");
+    w.location.hash = "#/subscriptions";
+    showScreen("subscriptions");
+    const subTxt = d.body.textContent;
+    check("شاشة الاشتراكات فيها أقرب التجديدات وتكلفة السنة", subTxt.includes("أقرب التجديدات") && subTxt.includes("تكلفة السنة"), "أقسام ناقصة");
+
     // ---------- التقرير ----------
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));

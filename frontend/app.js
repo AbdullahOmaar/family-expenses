@@ -1356,9 +1356,35 @@ function renderCalendar() {
 }
 
 /* ---------- 23) إدارة الاشتراكات (P2-23) ---------- */
+function subDaysChip(days) {
+  if (days === null || days === undefined) return "";
+  if (days === 0) return ` <span class="chip">يتجدد النهارده</span>`;
+  if (days === 1) return ` <span class="chip">بعد يوم</span>`;
+  if (days >= 3 && days <= 10) return ` <span class="chip">بعد ${days} أيام</span>`;
+  return ` <span class="chip">بعد ${days} يوم</span>`;
+}
+
 function renderSubscriptions() {
   const today = new Date();
-  const subs = Store.subscriptions();
+  const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const daysLeft = (o) => {
+    const d = Store.subscriptionNextRenewal(o, today);
+    return d ? Math.round((d - midnight) / 86400000) : null;
+  };
+  const subs = Store.subscriptions().slice().sort((a, b) => {
+    const ca = a.status === "cancelled" ? 1 : 0;
+    const cb = b.status === "cancelled" ? 1 : 0;
+    if (ca !== cb) return ca - cb;
+    const da = Store.subscriptionNextRenewal(a, today);
+    const db = Store.subscriptionNextRenewal(b, today);
+    if (!da && !db) return 0;
+    if (!da) return 1;
+    if (!db) return -1;
+    return da - db;
+  });
+  const upcoming = Store.subscriptionsUpcoming(30, today);
+  const upcomingTotal = Store.subscriptionsUpcomingTotal(30, today);
+  const annualTotal = Store.subscriptionsAnnualTotal();
   const total = Store.subscriptionsMonthlyTotal();
   const overdue = Store.subscriptionsOverdueTotal();
   const reminders = Store.subscriptionCancelReminders(today);
@@ -1375,7 +1401,7 @@ function renderSubscriptions() {
     return `<div class="manage-row">
       <div class="list-row">
         <span class="icon-tile">${icon("bell")}</span>
-        <div class="grow"><div class="name">${esc(o.name)}${cancelled ? ` <span style="color:var(--ink-soft)">(ملغاة)</span>` : ""}</div>
+        <div class="grow"><div class="name">${esc(o.name)}${cancelled ? ` <span style="color:var(--ink-soft)">(ملغاة)</span>` : ""}${cancelled ? "" : subDaysChip(daysLeft(o))}</div>
         <div class="due">${amountLine} • يتجدد ${dueLabel}${cancelled && o.cancelledAt ? ` • أُلغيت في ${o.cancelledAt}` : ""}${!cancelled && (o.rolledOver || 0) ? ` • متأخر ${fmt(o.rolledOver)}` : ""}</div></div>
         <div class="end"><div class="amount num">${fmt(monthly)}</div><div class="due">${curLabel()}/شهر</div></div>
       </div>
@@ -1395,6 +1421,26 @@ function renderSubscriptions() {
     <div class="big num num-md">${fmt(total)} <span class="unit">${curLabel()}/شهر</span></div>
     ${overdue ? `<div class="due" style="color:var(--coral-ink);font-weight:700">متأخر ${fmt(overdue)} ${curLabel()} — منفصل عن الإجمالي</div>` : ""}
   </div>
+  <div class="card tight">
+    <div class="list-row">
+      <span class="icon-tile">${icon("calendar")}</span>
+      <div class="grow"><div class="name">تكلفة السنة</div><div class="due">الاشتراكات النشطة على ١٢ شهر</div></div>
+      <div class="end"><div class="amount num">${fmt(annualTotal)}</div><div class="due">${curLabel()}/سنة</div></div>
+    </div>
+    <div class="list-row">
+      <span class="icon-tile">${icon("bell")}</span>
+      <div class="grow"><div class="name">جاي خلال ٣٠ يوم</div><div class="due">${upcoming.length ? upcoming.length + " تجديد مستحق" : "مفيش تجديد في الفترة دي"}</div></div>
+      <div class="end"><div class="amount num">${fmt(upcomingTotal)}</div><div class="due">${curLabel()}</div></div>
+    </div>
+  </div>
+
+  <div class="section-title"><h2>أقرب التجديدات (٣٠ يوم)</h2><span class="chip">${upcoming.length}</span></div>
+  ${upcoming.length ? `<div class="card tight">${upcoming.map((x) => `<div class="list-row">
+      <span class="icon-tile">${icon("bell")}</span>
+      <div class="grow"><div class="name">${esc(x.obligation.name)}${subDaysChip(x.days)}</div><div class="due">يتجدد ${fmtDay(x.date)} • ${x.obligation.billing === "yearly" ? "سنوي" : "شهري"}</div></div>
+      <div class="end"><div class="amount num">${fmt(x.charge)}</div><div class="due">${curLabel()}</div></div>
+    </div>`).join("")}</div>` : `<div class="card"><div class="empty-note">مفيش تجديد خلال ٣٠ يوم — أي اشتراك بتاريخ قريب هيظهر هنا لوحده.</div></div>`}
+
   ${reminders.length ? `<div class="section-title"><h2>تذكير إلغاء</h2></div>
   <div class="card soft">${reminders.map((r) => `<div class="list-row"><span class="icon-tile">${icon("bell")}</span><div class="grow"><div class="name">${esc(r.obligation.name)}</div><div class="due">${r.kind === "cancel-today" ? "يتجدد اليوم — ألغه قبل التجديد إن أردت" : "يتجدد بعد 3 أيام — ألغه قبل التجديد إن أردت"}</div></div></div>`).join("")}</div>` : ""}
   <div class="section-title"><h2>كل الاشتراكات</h2><span class="chip">${subs.length}</span></div>

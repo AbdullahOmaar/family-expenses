@@ -53,6 +53,13 @@ function parseDue(str, year) {
   return new Date(y, AR_MONTH_IDX[m[2]], parseInt(m[1], 10));
 }
 
+// إضافة شهور مع تثبيت اليوم على آخر يوم في الشهر لو الشهر أقصر.
+function addMonthsClamped(d, n) {
+  const target = new Date(d.getFullYear(), d.getMonth() + n, 1);
+  const last = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  return new Date(target.getFullYear(), target.getMonth(), Math.min(d.getDate(), last));
+}
+
 function fmtDay(d) {
   return d.getDate() + " " + AR_MONTHS[d.getMonth()];
 }
@@ -1575,6 +1582,46 @@ const Store = {
   // المتأخر/المرحَّل منفصلاً عن الإجمالي (قرار 2).
   subscriptionsOverdueTotal() {
     return this.subscriptions().filter((o) => o.status !== "cancelled").reduce((s, o) => s + (o.rolledOver || 0), 0);
+  },
+
+  // تاريخ التجديد الجاي: لو التاريخ المكتوب عدّى، بيتقدّم بالدورية (شهر/سنة).
+  subscriptionNextRenewal(o, today) {
+    if (!o || o.status === "cancelled") return null;
+    const t = today || new Date();
+    const cur = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+    let d = parseDue(o.due, cur.getFullYear());
+    if (!d) return null;
+    const step = o.billing === "yearly" ? 12 : 1;
+    let guard = 0;
+    while (d < cur && guard++ < 36) d = addMonthsClamped(d, step);
+    return d;
+  },
+
+  // التجديدات الجاية خلال عدد أيام، مرتبة بالأقرب — المبلغ = قيمة الخصم الفعلية.
+  subscriptionsUpcoming(days, today) {
+    const t = today || new Date();
+    const cur = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+    const limit = days || 30;
+    return this.subscriptions()
+      .filter((o) => o.status !== "cancelled")
+      .map((o) => {
+        const d = this.subscriptionNextRenewal(o, cur);
+        if (!d) return null;
+        return { obligation: o, date: d, days: Math.round((d - cur) / 86400000), charge: Math.max(0, Math.floor(o.amount || 0)) };
+      })
+      .filter((x) => x && x.days >= 0 && x.days <= limit)
+      .sort((a, b) => a.days - b.days);
+  },
+
+  subscriptionsUpcomingTotal(days, today) {
+    return this.subscriptionsUpcoming(days, today).reduce((s, x) => s + x.charge, 0);
+  },
+
+  // تكلفة السنة للاشتراكات النشطة: السنوي بقيمته، والشهري × 12.
+  subscriptionsAnnualTotal() {
+    return this.subscriptions()
+      .filter((o) => o.status !== "cancelled")
+      .reduce((s, o) => s + (o.billing === "yearly" ? Math.max(0, Math.floor(o.amount || 0)) : this.subscriptionMonthlyAmount(o) * 12), 0);
   },
 
   // تذكير الإلغاء: قبل 3 أيام من تاريخ التجديد + في يوم التجديد نفسه (قرار 3).
