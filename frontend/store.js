@@ -2682,6 +2682,73 @@ const Store = {
     return true;
   },
 
+  // ---------- دمج نسخة احتياطية بدون تكرار (0029) ----------
+  _sigExpense(e) { return [e.date || "", e.amount || 0, e.category || "", e.owner || "", e.walletId || ""].join("|"); },
+  _sigObligation(o) { return [o.name || "", o.amount || 0, o.due || "", o.kind || "", o.cycle || ""].join("|"); },
+  _sigGoal(g) { return [g.name || "", g.target || 0, g.due || ""].join("|"); },
+  _sigWallet(w) { return [w.name || "", w.kind || ""].join("|"); },
+
+  // معاينة الدمج: كام صف جديد وكام مكرر — من غير أي تعديل على البيانات.
+  previewMerge(json) {
+    let parsed;
+    try { parsed = JSON.parse(json); } catch (e) { return null; }
+    const d = parsed && parsed.data ? parsed.data : parsed;
+    if (!d || typeof d !== "object" || !Array.isArray(d.expenses) || !Array.isArray(d.obligations)) return null;
+    const out = {};
+    const plan = (key, sig) => {
+      const mine = Array.isArray(this.state[key]) ? this.state[key] : [];
+      const ids = new Set(mine.map((x) => x && x.id).filter(Boolean));
+      const sigs = new Set(mine.map((x) => sig(x || {})));
+      const incoming = Array.isArray(d[key]) ? d[key] : [];
+      const items = [];
+      let dup = 0;
+      incoming.forEach((x) => {
+        if (!x || typeof x !== "object") return;
+        const isDup = (x.id && ids.has(x.id)) || sigs.has(sig(x));
+        if (isDup) { dup++; return; }
+        items.push(x);
+        if (x.id) ids.add(x.id);
+        sigs.add(sig(x));
+      });
+      out[key] = { add: items.length, dup, items };
+    };
+    plan("expenses", (e) => this._sigExpense(e));
+    plan("obligations", (o) => this._sigObligation(o));
+    plan("goals", (g) => this._sigGoal(g));
+    plan("wallets", (w) => this._sigWallet(w));
+    return out;
+  },
+
+  // الدمج الفعلي: بيضيف الجديد بس، والموجود مش بيتلمس.
+  mergeImport(json) {
+    const p = this.previewMerge(json);
+    if (!p) return null;
+    Object.keys(p).forEach((key) => {
+      if (!Array.isArray(this.state[key])) this.state[key] = [];
+      p[key].items.forEach((x) => this.state[key].push(x));
+    });
+    this.save();
+    const added = Object.keys(p).reduce((a, k) => a + p[k].add, 0);
+    const dup = Object.keys(p).reduce((a, k) => a + p[k].dup, 0);
+    return { added, dup, detail: p };
+  },
+
+  // كل البيانات في ملف CSV واحد (يفتح في Excel) — مصاريف + التزامات + أهداف + محافظ.
+  exportAllCsv() {
+    const cell = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+    const rows = [["النوع", "الاسم/التصنيف", "المبلغ", "التاريخ", "الحالة", "تفاصيل"]];
+    (this.state.expenses || []).forEach((e) => {
+      const w = this.walletById(e.walletId);
+      rows.push(["مصروف", e.category || "", e.amount || 0, e.date || "", "", w ? w.name : ""]);
+    });
+    (this.state.obligations || []).forEach((o) => {
+      rows.push(["التزام", o.name || "", this.obligationAmount(o), o.due || "", o.status === "paid" ? "مدفوع" : o.status === "skipped" ? "متخطى" : "متبقي", o.cycle ? "متكررة " + o.cycle : ""]);
+    });
+    this.goals().forEach((g) => rows.push(["هدف", g.name || "", g.target || 0, g.due || "", "", "مدخر " + (g.saved || 0)]));
+    this.wallets().forEach((w) => rows.push(["محفظة", w.name || "", w.balance || 0, "", "", w.kind || ""]));
+    return "\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\n");
+  },
+
   markBackup() {
     if (!this.state.security) this.state.security = { pinHash: null, pinFailures: 0, pinLockedUntil: 0, lastBackupAt: null };
     this.state.security.lastBackupAt = new Date().toISOString();

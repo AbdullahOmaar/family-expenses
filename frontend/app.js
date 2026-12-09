@@ -3077,6 +3077,16 @@ function renderSecurity() {
       <label class="btn secondary" for="importBackupInput">استعادة من ملف</label>
       <input id="importBackupInput" type="file" accept="application/json,.json" hidden>
     </div>
+    <div class="btn-row">
+      <button class="btn secondary" id="exportCsvBtn" type="button">تصدير CSV</button>
+      <label class="btn secondary" for="mergeBackupInput">دمج من ملف</label>
+      <input id="mergeBackupInput" type="file" accept="application/json,.json" hidden>
+    </div>
+    <div id="mergeConfirm" hidden>
+      <p class="due" id="mergePreview"></p>
+      <div class="btn-row"><button class="btn" id="confirmMergeBtn" type="button">أكّد الدمج</button><button class="btn secondary" id="cancelMergeBtn" type="button">إلغاء</button></div>
+    </div>
+    <div id="mergeStatus" class="due" role="status" aria-live="polite"></div>
     <div id="importConfirm" hidden>
       <p class="due" style="color:var(--coral-ink);font-weight:700">ستستبدل جميع البيانات الحالية — الاستعادة تستبدل كل البيانات ببيانات الملف.</p>
       <div class="btn-row"><button class="btn" id="confirmImportBtn" type="button">تأكيد الاستعادة</button></div>
@@ -4236,6 +4246,57 @@ function bindScreenEvents(route) {
       } else {
         toast("الاستعادة فشلت — الملف مش نسخة احتياطية صحيحة");
       }
+    });
+
+    // 0029: تصدير CSV شامل + دمج نسخة احتياطية بدون تكرار
+    const csvBtn = $("#exportCsvBtn");
+    if (csvBtn) csvBtn.addEventListener("click", () => {
+      downloadFile("family-expenses-all-" + isoDay(new Date()) + ".csv", Store.exportAllCsv(), "text/csv;charset=utf-8");
+      toast("اتصدّر ملف CSV بكل البيانات");
+    });
+    const mergeInput = $("#mergeBackupInput");
+    let pendingMerge = null;
+    if (mergeInput) mergeInput.addEventListener("change", () => {
+      const file = mergeInput.files && mergeInput.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = String(reader.result || "");
+        const pv = Store.previewMerge(text);
+        const box = $("#mergeConfirm");
+        const pvText = $("#mergePreview");
+        const status = $("#mergeStatus");
+        if (!pv) { toast("الملف مش نسخة احتياطية صحيحة"); if (status) status.textContent = "الملف مش نسخة احتياطية صحيحة"; return; }
+        pendingMerge = text;
+        const parts = [
+          pv.expenses.add || pv.expenses.dup ? `مصاريف: ${pv.expenses.add} جديد / ${pv.expenses.dup} مكرر` : "",
+          pv.obligations.add || pv.obligations.dup ? `التزامات: ${pv.obligations.add} جديد / ${pv.obligations.dup} مكرر` : "",
+          pv.goals.add || pv.goals.dup ? `أهداف: ${pv.goals.add} جديد / ${pv.goals.dup} مكرر` : "",
+          pv.wallets.add || pv.wallets.dup ? `محافظ: ${pv.wallets.add} جديد / ${pv.wallets.dup} مكرر` : ""
+        ].filter(Boolean);
+        if (pvText) pvText.textContent = "هيتضاف من الملف: " + (parts.join(" • ") || "مفيش حاجة جديدة") + " — البيانات الموجودة مش هتتغيّر.";
+        if (box) box.hidden = false;
+        if (status) status.textContent = "الملف صحيح — راجع الأرقام وأكّد الدمج";
+      };
+      reader.readAsText(file);
+      mergeInput.value = "";
+    });
+    const mergeOk = $("#confirmMergeBtn");
+    if (mergeOk) mergeOk.addEventListener("click", () => {
+      if (!pendingMerge) return;
+      const r = Store.mergeImport(pendingMerge);
+      pendingMerge = null;
+      if (!r) { toast("الدمج فشل — الملف مش نسخة احتياطية صحيحة"); return; }
+      toast(`اتضاف ${r.added} صف — ${r.dup} مكرر اتخطى`);
+      showScreen("security");
+    });
+    const mergeCancel = $("#cancelMergeBtn");
+    if (mergeCancel) mergeCancel.addEventListener("click", () => {
+      pendingMerge = null;
+      const box = $("#mergeConfirm");
+      if (box) box.hidden = true;
+      const status = $("#mergeStatus");
+      if (status) status.textContent = "اتلغى الدمج — مفيش حاجة اتغيّرت";
     });
   }
 

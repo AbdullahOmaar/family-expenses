@@ -788,6 +788,44 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("كارت التنبيهات بيختفي لما مفيش حاجة", !d.getElementById("dueAlerts"), "الكارت لسه موجود");
     check("دالة تحديث الشارة موجودة", w.eval("typeof updateNavBadges") === "function", String(w.eval("typeof updateNavBadges")));
 
+    // ---------- ٢٩) دمج نسخة احتياطية بدون تكرار + CSV شامل ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.state.expenses = [{ id: "e1", amount: 100, category: "أكل وشرب", date: "2026-12-01", owner: "father", walletId: "wallet-cash" }];
+    Store.state.obligations = [{ id: "o1", kind: "bill", name: "النت", amount: 350, due: "2026-12-10", status: "due" }];
+    Store.state.goals = [{ id: "g1", name: "لابتوب", target: 20000, saved: 0, due: "2027-01-01" }];
+    Store.save();
+    const backupJson = JSON.stringify({ app: "x", version: 1, data: {
+      expenses: [
+        { id: "e1", amount: 100, category: "أكل وشرب", date: "2026-12-01", owner: "father", walletId: "wallet-cash" },
+        { id: "e2", amount: 100, category: "أكل وشرب", date: "2026-12-01", owner: "father", walletId: "wallet-cash" },
+        { id: "e3", amount: 250, category: "مواصلات", date: "2026-12-04", owner: "father", walletId: "wallet-cash" }
+      ],
+      obligations: [
+        { id: "o1", kind: "bill", name: "النت", amount: 350, due: "2026-12-10", status: "due" },
+        { id: "o9", kind: "bill", name: "غاز", amount: 95, due: "2026-12-05", status: "due" }
+      ],
+      goals: [{ id: "g1", name: "لابتوب", target: 20000, due: "2027-01-01" }],
+      wallets: []
+    } });
+    const pv = Store.previewMerge(backupJson);
+    check("المعاينة بتفرّق الجديد من المكرر (مصاريف)", pv && pv.expenses.add === 1 && pv.expenses.dup === 2, JSON.stringify(pv && pv.expenses));
+    check("المعاينة للالتزامات", pv && pv.obligations.add === 1 && pv.obligations.dup === 1, JSON.stringify(pv && pv.obligations));
+    check("المعاينة مش بتعدّل أي بيانات", Store.state.expenses.length === 1 && Store.state.obligations.length === 1, Store.state.expenses.length + "/" + Store.state.obligations.length);
+    check("ملف غلط بيترجع null", Store.previewMerge("{مش JSON") === null && Store.previewMerge('{"a":1}') === null, "قبل ملف غلط");
+    const mg = Store.mergeImport(backupJson);
+    check("الدمج ضاف الجديد بس", mg && mg.added === 2 && mg.dup === 4, JSON.stringify(mg && { added: mg.added, dup: mg.dup }));
+    check("الصفوف القديمة زي ما هي", Store.state.expenses.some((e) => e.id === "e1") && Store.state.obligations.some((o) => o.id === "o1"), "اتغيّرت");
+    const mg2 = Store.mergeImport(backupJson);
+    check("دمج تاني بيضيف صفر", mg2 && mg2.added === 0 && mg2.dup === 6, JSON.stringify(mg2 && { added: mg2.added, dup: mg2.dup }));
+    const csvAll = Store.exportAllCsv();
+    check("CSV شامل فيه كل الأنواع", ["مصروف", "التزام", "هدف", "محفظة"].every((k) => csvAll.includes(k)), "ناقص نوع");
+    check("CSV بيبدأ بـBOM لـExcel", csvAll.charCodeAt(0) === 0xFEFF, String(csvAll.charCodeAt(0)));
+    w.location.hash = "#/security";
+    showScreen("security");
+    check("زرار الدمج وزرار CSV في شاشة الأمان", !!d.getElementById("mergeBackupInput") && !!d.getElementById("exportCsvBtn"), "مش موجودين");
+    check("بوكس تأكيد الدمج مخفي في الأول", !!d.getElementById("mergeConfirm") && d.getElementById("mergeConfirm").hidden === true, "ظاهر");
+
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
     if (fails.length > 40) console.log(`  … و${fails.length - 40} كمان`);
