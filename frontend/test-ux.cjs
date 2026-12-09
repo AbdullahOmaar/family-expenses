@@ -645,6 +645,47 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     Store.setSavingsTarget(80000);
 
     // ---------- التقرير ----------
+    // ---------- ٢٣) الفواتير المتكررة ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    const rt = new Date(2026, 11, 9); // 9 ديسمبر 2026
+    const rb = Store.addObligation({ kind: "bill", name: "النت", amount: 350, category: "فواتير", cycle: "monthly", day: 5, startDate: "2026-10-05", autoPost: true, active: true, status: "due", icon: "bolt" });
+    const rNext = Store.recurringNextDue(rb, rt);
+    check("القادم لفاتورة شهرية = 5 يناير", !!rNext && rNext.getDate() === 5 && rNext.getMonth() === 0 && rNext.getFullYear() === 2027, String(rNext));
+    check("أيام الاستحقاق محسوبة", Store.recurringDaysLeft(rb, rt) === 27, String(Store.recurringDaysLeft(rb, rt)));
+    const rYear = { id: "rby", kind: "bill", name: "تأمين", amount: 2400, cycle: "yearly", day: 15, startDate: "2026-03-15" };
+    const rNextY = Store.recurringNextDue(rYear, rt);
+    check("الدورة السنوية بتتحسب صح", !!rNextY && rNextY.getFullYear() === 2027 && rNextY.getMonth() === 2 && rNextY.getDate() === 15, String(rNextY));
+    const rQ = { id: "rbq", kind: "bill", name: "ضريبة", amount: 900, cycle: "quarterly", day: 31, startDate: "2026-01-31" };
+    const rNextQ = Store.recurringNextDue(rQ, rt);
+    check("الدورة الربع سنوية بتتحسب صح", !!rNextQ && rNextQ.getMonth() === 0 && rNextQ.getFullYear() === 2027 && rNextQ.getDate() === 31, String(rNextQ));
+    const recBefore = Store.state.expenses.filter((e) => e.category === "فواتير").length;
+    const rPosted = Store.postDueRecurring(rt);
+    check("الفواتير اللي فاتت اتسجلت لوحدها", rPosted === 3, String(rPosted));
+    const recAfter = Store.state.expenses.filter((e) => e.category === "فواتير").length;
+    check("التسجيل التلقائي زوّد ٣ مصاريف", recAfter - recBefore === 3, String(recAfter - recBefore));
+    check("مفيش تسجيل مكرر لنفس الفترة", Store.postDueRecurring(rt) === 0, "اتسجلت تاني");
+    check("آخر تسجيل = 5 ديسمبر", rb.lastPosted === "2026-12-05", String(rb.lastPosted));
+    const recRows = Store.state.expenses.filter((e) => e.category === "فواتير").slice(-3);
+    check("المصروف المتسجل بنفس مبلغ الفاتورة", recRows.every((e) => e.amount === 350), JSON.stringify(recRows.map((e) => e.amount)));
+    Store.addObligation({ kind: "bill", name: "الكهربا", amount: 200, category: "فواتير", cycle: "monthly", day: 11, startDate: "2026-11-11", autoPost: false, status: "due" });
+    const up = Store.recurringUpcoming(3, rt);
+    check("تنبيه الفواتير القريبة", up.length === 1 && up[0].bill.name === "الكهربا" && up[0].daysLeft === 2, JSON.stringify(up.map((x) => [x.bill.name, x.daysLeft])));
+    w.location.hash = "#/bills";
+    showScreen("bills");
+    const bTxt = d.getElementById("screen-bills").textContent;
+    check("شاشة الفواتير فيها قسم متكرر", bTxt.includes("الفواتير المتكررة"), "مفيش قسم");
+    check("الفاتورة المتكررة ظاهرة باسمها", bTxt.includes("النت"), "مفيش اسم");
+    check("زرار إضافة فاتورة متكررة موجود", !!d.getElementById("addRecurringBtn"), "مفيش زرار");
+    w.location.hash = "#/home";
+    showScreen("home");
+    check("كارت التنبيه على الرئيسية", d.getElementById("screen-home").textContent.includes("فواتير مستحقة قريباً"), "مفيش كارت");
+    const paused = Store.bills().find((b) => b.name === "الكهربا");
+    Store.updateObligation(paused.id, { active: false });
+    check("الفاتورة المتوقفة مش بتنبّه", Store.recurringUpcoming(3, rt).length === 0, "لسه ظاهرة");
+    const manual = Store.postRecurringNow(rb.id, rt);
+    check("تسجيل القادم يدوياً بضغطة", !!manual && manual.date === "2027-01-05", manual ? manual.date : "null");
+
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
     if (fails.length > 40) console.log(`  … و${fails.length - 40} كمان`);

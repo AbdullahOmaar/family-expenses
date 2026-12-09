@@ -490,6 +490,97 @@ const Store = {
     return { total, paid, remaining: total - paid };
   },
 
+  // ---------- الفواتير المتكررة: فاتورة بتتكرر وبتتسجل لوحدها في تاريخها ----------
+  recurringBills() {
+    return this.bills().filter((b) => b.cycle === "monthly" || b.cycle === "quarterly" || b.cycle === "yearly");
+  },
+
+  recurringStepMonths(bill) {
+    return bill.cycle === "yearly" ? 12 : bill.cycle === "quarterly" ? 3 : 1;
+  },
+
+  // الحدوث رقم k (k=0 أول استحقاق): نفس يوم الشهر، ومقصوص على آخر يوم لو الشهر أقصر.
+  recurringOccurrence(bill, k) {
+    const start = String(bill.startDate || "").slice(0, 10);
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(start);
+    const base = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+    const day = Math.min(31, Math.max(1, Number(bill.day) || base.getDate()));
+    const step = this.recurringStepMonths(bill);
+    const first = new Date(base.getFullYear(), base.getMonth(), 1);
+    const target = new Date(first.getFullYear(), first.getMonth() + k * step, 1);
+    const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+    return new Date(target.getFullYear(), target.getMonth(), Math.min(day, lastDay));
+  },
+
+  // أول استحقاق في/بعد تاريخ معين.
+  recurringDueOnOrAfter(bill, from) {
+    const f = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+    for (let k = 0; k < 600; k++) {
+      const d = this.recurringOccurrence(bill, k);
+      if (d >= f) return d;
+    }
+    return null;
+  },
+
+  recurringNextDue(bill, today) {
+    return this.recurringDueOnOrAfter(bill, today || new Date());
+  },
+
+  recurringDaysLeft(bill, today) {
+    const t = today || new Date();
+    const d = this.recurringNextDue(bill, t);
+    if (!d) return null;
+    const a = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+    return Math.round((d - a) / 86400000);
+  },
+
+  // الفواتير اللي هتستحق خلال عدد أيام — مرتبة بالأقرب (للتنبيه قبل الاستحقاق).
+  recurringUpcoming(days, today) {
+    const n = days == null ? 3 : days;
+    return this.recurringBills()
+      .filter((b) => b.active !== false)
+      .map((b) => ({ bill: b, due: this.recurringNextDue(b, today), daysLeft: this.recurringDaysLeft(b, today) }))
+      .filter((x) => x.due && x.daysLeft != null && x.daysLeft <= n)
+      .sort((a, b2) => a.daysLeft - b2.daysLeft);
+  },
+
+  // بيسجل الفواتير اللي فاتت لوحده — مرة واحدة لكل فترة (lastPosted بيمنع التكرار).
+  postDueRecurring(today) {
+    const t = today || new Date();
+    const endOfToday = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+    let posted = 0;
+    this.recurringBills().forEach((b) => {
+      if (b.active === false || b.autoPost === false) return;
+      let guard = 0;
+      while (guard++ < 60) {
+        const last = String(b.lastPosted || "").slice(0, 10);
+        let from = new Date(0);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(last)) {
+          from = new Date(Number(last.slice(0, 4)), Number(last.slice(5, 7)) - 1, Number(last.slice(8, 10)) + 1);
+        }
+        const due = this.recurringDueOnOrAfter(b, from);
+        if (!due || due > endOfToday) break;
+        this.addExpense(Number(b.amount) || 0, b.category || "فواتير", isoDay(due), { walletId: b.walletId, owner: b.owner });
+        b.lastPosted = isoDay(due);
+        posted++;
+      }
+    });
+    if (posted) this.save();
+    return posted;
+  },
+
+  // تسجيل الاستحقاق القادم يدوياً بضغطة (من غير انتظار التاريخ).
+  postRecurringNow(id, today) {
+    const b = this.bills().find((x) => x.id === id);
+    if (!b) return null;
+    const due = this.recurringNextDue(b, today || new Date());
+    if (!due) return null;
+    const e = this.addExpense(Number(b.amount) || 0, b.category || "فواتير", isoDay(due), { walletId: b.walletId, owner: b.owner });
+    b.lastPosted = isoDay(due);
+    this.save();
+    return e;
+  },
+
   dashboardUpcoming() {
     return this.state.dashboardUpcoming
       .map((id) => this.byId(id))

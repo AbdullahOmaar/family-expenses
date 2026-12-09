@@ -294,6 +294,19 @@ function renderHome() {
   </div>
 
   ${(() => {
+    const up = Store.recurringUpcoming(3, today);
+    if (!up.length) return "";
+    return `<div class="card alert">
+    <div class="section-title" style="margin:0 0 8px"><h2>فواتير مستحقة قريباً</h2><a class="link" href="#/bills">كل الفواتير</a></div>
+    ${up.map((x) => `<div class="list-row">
+      <span class="icon-tile">${icon(x.bill.icon || "bolt")}</span>
+      <div class="grow"><div class="name">${esc(x.bill.name)}</div><div class="due">${x.daysLeft === 0 ? "مستحقة النهارده" : "بعد " + x.daysLeft + " يوم"} • ${arDateShort(x.due)}</div></div>
+      <div class="end"><div class="amount num">${fmt(x.bill.amount)}</div></div>
+    </div>`).join("")}
+  </div>`;
+  })()}
+
+  ${(() => {
     const alerts = Store.budgetAlerts(today);
     if (!alerts.length) return "";
     const over = alerts.filter((a) => a.state === "over");
@@ -430,6 +443,66 @@ function renderInstallments() {
 }
 
 /* ---------- 3) الفواتير ---------- */
+/* ---------- الفواتير المتكررة ---------- */
+let recurForm = false; // فورم إضافة فاتورة متكررة مفتوح؟
+
+function arDateShort(d) {
+  if (!d) return "";
+  return d.getDate() + " " + (AR_MONTH_NAMES[d.getMonth()] || "") + " " + d.getFullYear();
+}
+
+function recurringCycleLabel(b) {
+  return b.cycle === "yearly" ? "كل سنة" : b.cycle === "quarterly" ? "كل ٣ شهور" : "كل شهر";
+}
+
+function renderRecurringSection(today) {
+  const list = Store.recurringBills();
+  const row = (b) => {
+    const due = Store.recurringNextDue(b, today);
+    const left = Store.recurringDaysLeft(b, today);
+    const chip = left === 0 ? `<span class="chip coral">النهارده</span>` : left <= 3 ? `<span class="chip coral">بعد ${left} يوم</span>` : `<span class="chip">بعد ${left} يوم</span>`;
+    const mode = b.active === false ? "متوقفة" : b.autoPost === false ? "بتتسجلش لوحدها" : "بتتسجل لوحدها";
+    return `<div class="manage-row">
+      <div class="list-row">
+        <span class="icon-tile">${icon(b.icon || "bolt")}</span>
+        <div class="grow"><div class="name">${esc(b.name)}</div>
+          <div class="due">${recurringCycleLabel(b)} • القادم ${arDateShort(due)} • ${mode}</div>
+          <div class="due">${b.lastPosted ? "آخر تسجيل: " + b.lastPosted : "لسه ما اتسجلتش ولا مرة"}</div></div>
+        <div class="end"><div class="amount num">${fmt(b.amount)}</div>${chip}</div>
+      </div>
+      <div class="row-actions">
+        <button class="btn small secondary" data-rec-post="${b.id}" type="button">سجّل القادم</button>
+        <button class="btn small secondary" data-rec-auto="${b.id}" type="button">${b.autoPost === false ? "تسجيل تلقائي" : "تسجيل يدوي"}</button>
+        <button class="btn small secondary" data-rec-toggle="${b.id}" type="button">${b.active === false ? "تشغيل" : "إيقاف"}</button>
+        <button class="btn small secondary" data-rec-del="${b.id}" type="button">حذف</button>
+      </div>
+    </div>`;
+  };
+  const form = recurForm ? `<div class="card form-card">
+    <div class="form-row">
+      <label>اسم الفاتورة <input class="field-input" id="recName" type="text" placeholder="مثال: النت"></label>
+      <label>المبلغ (${curLabel()}) <input class="field-input" id="recAmount" type="number" min="1" inputmode="numeric" placeholder="350"></label>
+    </div>
+    <div class="form-row">
+      <label>الدورة <select class="input" id="recCycle">
+        <option value="monthly">كل شهر</option>
+        <option value="quarterly">كل ٣ شهور</option>
+        <option value="yearly">كل سنة</option>
+      </select></label>
+      <label>يوم الاستحقاق <input class="field-input" id="recDay" type="number" min="1" max="31" value="1" inputmode="numeric"></label>
+    </div>
+    <div class="form-row">${arabicDateField("recStart", isoDay(today), "أول استحقاق")}</div>
+    <div class="btn-row">
+      <button class="btn" id="recSave" type="button">حفظ الفاتورة المتكررة</button>
+      <button class="btn secondary" id="recCancel" type="button">إلغاء</button>
+    </div>
+  </div>` : "";
+  return `<div class="section-title"><h2>الفواتير المتكررة</h2><span class="chip">${list.length}</span></div>
+  <div class="card tight">${list.length ? list.map(row).join("") : `<p class="due empty-note">مفيش فواتير متكررة بعد — ضيف فاتورة مرة واحدة وهي هتتسجل لوحدها كل دورة.</p>`}</div>
+  ${form}
+  <button class="btn secondary" id="addRecurringBtn" type="button">+ فاتورة متكررة</button>`;
+}
+
 function renderBills() {
   const t = Store.billsTotals();
   const today = new Date();
@@ -466,7 +539,9 @@ function renderBills() {
   </div>
 
   <div class="card tight">${rows}</div>
-  <button class="btn" id="addBillBtn" type="button">+ إضافة فاتورة جديدة</button>`;
+  <button class="btn" id="addBillBtn" type="button">+ إضافة فاتورة جديدة</button>
+
+  ${renderRecurringSection(today)}`;
 }
 
 /* ---------- فهم جملة صوتية (مبلغ + تصنيف) — دالة نقية قابلة للاختبار ---------- */
@@ -3480,6 +3555,45 @@ function bindScreenEvents(route) {
       manageForm = { open: true, editingId: null, kind: "bill" };
       location.hash = "#/manage";
     });
+    const addRec = $("#addRecurringBtn");
+    if (addRec) addRec.addEventListener("click", () => { recurForm = true; showScreen("bills"); });
+    const recCancel = $("#recCancel");
+    if (recCancel) recCancel.addEventListener("click", () => { recurForm = false; showScreen("bills"); });
+    const recSave = $("#recSave");
+    if (recSave) recSave.addEventListener("click", () => {
+      const name = String(($("#recName") || {}).value || "").trim();
+      const amount = Math.floor(Number(($("#recAmount") || {}).value) || 0);
+      if (!name) { toast("اكتب اسم الفاتورة"); return; }
+      if (amount <= 0) { toast("اكتب مبلغ صحيح"); return; }
+      const cycle = (($("#recCycle") || {}).value) || "monthly";
+      const day = Math.min(31, Math.max(1, Number(($("#recDay") || {}).value) || 1));
+      const startDate = parseArabicDate((($("#recStart") || {}).value) || "") || isoDay(new Date());
+      Store.addObligation({ kind: "bill", name, amount, category: "فواتير", cycle, day, startDate, autoPost: true, active: true, status: "due", icon: "bolt" });
+      recurForm = false;
+      Store.postDueRecurring(new Date());
+      toast("الفاتورة المتكررة اتضافت");
+      showScreen("bills");
+    });
+    $$("[data-rec-post]").forEach((b) => b.addEventListener("click", () => {
+      const e = Store.postRecurringNow(b.dataset.recPost);
+      toast(e ? "اتسجلت في المصاريف" : "مش قادر أسجلها");
+      showScreen("bills");
+    }));
+    $$("[data-rec-auto]").forEach((b) => b.addEventListener("click", () => {
+      const bill = Store.bills().find((x) => x.id === b.dataset.recAuto);
+      if (bill) Store.updateObligation(bill.id, { autoPost: bill.autoPost === false });
+      showScreen("bills");
+    }));
+    $$("[data-rec-toggle]").forEach((b) => b.addEventListener("click", () => {
+      const bill = Store.bills().find((x) => x.id === b.dataset.recToggle);
+      if (bill) Store.updateObligation(bill.id, { active: bill.active === false });
+      showScreen("bills");
+    }));
+    $$("[data-rec-del]").forEach((b) => b.addEventListener("click", () => {
+      Store.deleteObligation(b.dataset.recDel);
+      toast("الفاتورة المتكررة اتحذفت");
+      showScreen("bills");
+    }));
   }
 
   if (route === "reminders") {
@@ -5067,6 +5181,8 @@ $$(".nav-btn").forEach((b) => b.addEventListener("click", () => { location.hash 
 window.addEventListener("hashchange", () => showScreen(currentRoute()));
 // التجديد التلقائي (P2-14): عند أول فتح في/بعد اليوم الأول من شهر جديد.
 Store.maybeRenew(new Date());
+// الفواتير المتكررة: تسجيل اللي فات لوحده عند الفتح (مرة واحدة لكل فترة).
+Store.postDueRecurring(new Date());
 showScreen(currentRoute());
 // قفل بعد خمول 5 دقائق (P2-18) — المؤقت في المتصفح فقط (بلا setInterval في بيئة الاختبار).
 ["click", "keydown", "touchstart"].forEach((ev) => window.addEventListener(ev, () => { lastActivity = Date.now(); }, { passive: true }));
