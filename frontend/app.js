@@ -2611,6 +2611,7 @@ function renderGoals() {
 
 /* ---------- 12) تتبع الذهب (P2-7) ---------- */
 function renderGold() {
+  const sav = Store.savingsSummary();
   const prices = Store.goldPrices();
   const priceRows = [21, 18, 24].map((k) => `<div class="list-row">
       <span class="icon-tile">${icon("wallet")}</span>
@@ -2653,10 +2654,22 @@ function renderGold() {
   return `
   <header class="app-header">
     <button class="icon-btn" data-go="home" type="button" aria-label="رجوع للرئيسية">${icon("back")}</button>
-    <div class="title-block"><h1>الذهب</h1><div class="sub">أصل منفصل — قيمته لا تدخل في المتبقي بعد الحجز</div></div>
+    <div class="title-block"><h1>الذهب والمدخرات</h1><div class="sub">مدخراتك في مكان واحد — والذهب أصل منفصل لا يدخل في المتبقي</div></div>
   </header>
 
   <p class="due">سعر الجرام يدوي لكل عيار (سعر واحد للعيار، مشترك بين القطع) — بلا ربط بسعر لحظي (يحتاج خدمة خارجية)؛ الأسعار قابلة للتعديل وتتحدث القيمة فوراً. الذهب أصل عائلي لا مصروف — ظاهر لكل الأفراد، وقيمته تظهر منفصلة ولا تدخل أي إجمالي آخر (لا المتبقي بعد الحجز ولا المتاح الأسبوعي ولا التقرير)؛ وشراء الذهب لا يُسجَّل كمصروف ولا يخصم من المتاح.</p>
+
+  <div class="card">
+    <div class="list-row">
+      <span class="icon-tile">${icon("chart")}</span>
+      <div class="grow"><div class="name">إجمالي المدخرات</div><div class="due">ذهب + أرصدة المحافظ + المدفوع في الأهداف</div></div>
+      <div class="end"><div class="amount num">${fmt(sav.total)}</div><div class="due">${curLabel()}</div></div>
+    </div>
+    <div class="list-row"><span class="icon-tile">${icon("wallet")}</span><div class="grow"><div class="name">الذهب</div><div class="due">${Store.goldItems().length} قطعة بسعر الجرام اليدوي</div></div><div class="end"><div class="amount num">${fmt(sav.gold)}</div><div class="due">${curLabel()}</div></div></div>
+    <div class="list-row"><span class="icon-tile">${icon("wallet")}</span><div class="grow"><div class="name">أرصدة المحافظ</div><div class="due">كاش وبنك ومحفظة إلكترونية</div></div><div class="end"><div class="amount num">${fmt(sav.wallets)}</div><div class="due">${curLabel()}</div></div></div>
+    <div class="list-row"><span class="icon-tile">${icon("flag")}</span><div class="grow"><div class="name">أهداف الادخار</div><div class="due">المدفوع في الأهداف</div></div><div class="end"><div class="amount num">${fmt(sav.goals)}</div><div class="due">${curLabel()}</div></div></div>
+    <div class="filter-note">المدخرات عرض فقط — مش بتتخصم من المتبقي بعد الحجز، وبتتحدث لوحدها لما تضيف ذهب أو تغيّر رصيد محفظة أو تحوش في هدف.</div>
+  </div>
 
   <div class="card soft hero-remaining">
     <div class="label">إجمالي قيمة الذهب المملوك</div>

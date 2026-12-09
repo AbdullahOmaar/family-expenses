@@ -617,6 +617,16 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     const subTxt = d.body.textContent;
     check("شاشة الاشتراكات فيها أقرب التجديدات وتكلفة السنة", subTxt.includes("أقرب التجديدات") && subTxt.includes("تكلفة السنة"), "أقسام ناقصة");
 
+    // ---------- الذهب والمدخرات ----------
+    const sav = Store.savingsSummary();
+    const walletSum = Store.wallets().reduce((a, w) => a + Math.max(0, Math.floor(w.balance || 0)), 0);
+    check("إجمالي المدخرات = ذهب + محافظ + أهداف", sav.total === sav.gold + sav.wallets + sav.goals, JSON.stringify(sav));
+    check("مجموع المحافظ في الملخص صح", sav.wallets === walletSum, `${sav.wallets} vs ${walletSum}`);
+    check("قيمة الذهب في الملخص = إجمالي الذهب", sav.gold === Store.goldTotal(), `${sav.gold} vs ${Store.goldTotal()}`);
+    w.location.hash = "#/gold";
+    showScreen("gold");
+    check("شاشة الذهب والمدخرات فيها إجمالي المدخرات", d.body.textContent.includes("إجمالي المدخرات"), "ناقص");
+
     // ---------- التقرير ----------
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));

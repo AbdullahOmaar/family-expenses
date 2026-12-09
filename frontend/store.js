@@ -2318,6 +2318,14 @@ const Store = {
 
   goldTotal() { return this.goldItems().reduce((a, g) => a + this.goldItemValue(g), 0); },
 
+  // ---------- ملخص المدخرات (P3-3): ذهب + محافظ + أهداف ادخار ----------
+  savingsSummary() {
+    const gold = this.goldTotal();
+    const wallets = (this.state.wallets || []).reduce((a, w) => a + Math.max(0, Math.floor(w.balance || 0)), 0);
+    const goals = this.goals().reduce((a, g) => a + Math.max(0, Math.floor(g.saved || 0)), 0);
+    return { gold, wallets, goals, total: gold + wallets + goals };
+  },
+
   addGoldItem(data) {
     const g = {
       id: "gold-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8),
