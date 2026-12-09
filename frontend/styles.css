@@ -472,6 +472,9 @@ a.card { display: block; text-decoration: none; color: inherit; }
   text-align: center;
 }
 .cloud-banner[hidden] { display: none; }
+/* أوفلاين: لون تحذيري هادي — التغييرات محفوظة على الجهاز */
+.cloud-banner.offline { background: #FFF4DD; border-color: #F2DCA9; color: #7A4E00; }
+.cloud-banner-tap { cursor: pointer; }
 
 .version-note {
   text-align: center;

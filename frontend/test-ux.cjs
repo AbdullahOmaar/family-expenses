@@ -422,6 +422,27 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     showScreen("manage");
     check("زرار تصدير الالتزامات موجود", !!d.getElementById("manageCsvBtn"), "مفيش");
 
+    // ---------- ١٣) لافتة الأوفلاين والتغييرات المعلّقة ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    const banner = d.getElementById("cloud-banner");
+    Object.defineProperty(w.navigator, "onLine", { value: false, configurable: true });
+    w.dispatchEvent(new w.Event("offline"));
+    check("لافتة الأوفلاين بتظهر", banner.hidden === false && banner.textContent.includes("أوفلاين"), banner.textContent);
+    check("لافتة الأوفلاين بشكل مختلف", banner.classList.contains("offline"), "مفيش كلاس offline");
+    Object.defineProperty(w.navigator, "onLine", { value: true, configurable: true });
+    w.dispatchEvent(new w.Event("online"));
+    check("اللافتة بتختفي لما النت يرجع", banner.hidden === true, banner.textContent);
+    w.eval("CloudSync.signedIn = function () { return true; }");
+    w.eval("CloudSync.setOutbox([{ table: 'expenses', id: 'exp-x', data: {} }, { table: 'obligations', id: 'obl-x', data: {} }])");
+    w.dispatchEvent(new w.CustomEvent("cloudsync:progress"));
+    check("لافتة التغييرات المعلّقة بتعدّ صح", banner.hidden === false && banner.textContent.includes("تغييرين"), banner.textContent);
+    check("اللافتة بتعرض إجراء مزامنة", banner.dataset.tap === "sync", "مفيش data-tap");
+    w.eval("CloudSync.setOutbox([])");
+    w.dispatchEvent(new w.CustomEvent("cloudsync:progress"));
+    check("اللافتة بتختفي بعد رفع التغييرات", banner.hidden === true, banner.textContent);
+    w.eval("CloudSync.signedIn = function () { return false; }");
+
     // ---------- التقرير ----------
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));

@@ -2791,6 +2791,46 @@ function paintSyncState() {
   }
 }
 
+// لافتة الأوفلاين والتغييرات المعلّقة فوق المحتوى — بتقرأ من طبقة المزامنة
+// اللي التطبيق بيستخدمها فعلًا (CloudSync: كود العيلة والـPIN)، وبتتحدث مع
+// أحداث online/offline وكل تقدّم مزامنة. لو الجهاز داخل بحساب عضو في الطبقة
+// القديمة (Cloud) نسيب اللافتة لها عشان مفيش اتنين بيكتبوا في نفس العنصر.
+// صياغة عدد التغييرات المستنية الرفع بالعامية — من غير مشاكل مطابقة العدد
+function pendingChangesText(n) {
+  if (n === 1) return "تغيير واحد لسه مترفعش";
+  if (n === 2) return "تغييرين لسه مترفعوش";
+  return `${n} تغييرات لسه مترفعوش`;
+}
+
+function paintCloudBanner() {
+  const el = document.getElementById("cloud-banner");
+  if (!el) return;
+  if (typeof Cloud !== "undefined" && Cloud.status && Cloud.status().signedIn) return;
+  const online = !(typeof navigator !== "undefined" && navigator.onLine === false);
+  const signedIn = typeof CloudSync !== "undefined" && typeof CloudSync.signedIn === "function" && CloudSync.signedIn();
+  const st = (typeof CloudSync !== "undefined" && CloudSync.status) || {};
+  const pending = signedIn && typeof CloudSync.outbox === "function" ? CloudSync.outbox().length : signedIn ? st.pending || 0 : 0;
+  let text = "";
+  let tap = false;
+  if (!online) {
+    text = pending
+      ? `أوفلاين — شغال من نسخة الجهاز، وفيه ${pendingChangesText(pending)}، وهيرفعهم لوحده لما النت يرجع.`
+      : "أوفلاين — شغال من نسخة الجهاز، وأي تعديل بيتحفظ عليه.";
+  } else if (signedIn && pending) {
+    text = `فيه ${pendingChangesText(pending)} — دوس للمزامنة دلوقتي.`;
+    tap = true;
+  } else if (signedIn && st.lastError) {
+    text = `آخر مزامنة فشلت (${st.lastError}) — دوس لإعادة المحاولة.`;
+    tap = true;
+  }
+  el.hidden = !text;
+  el.textContent = text;
+  el.classList.toggle("offline", !online);
+  el.classList.toggle("cloud-banner-tap", tap);
+  if (tap) el.dataset.tap = "sync";
+  else delete el.dataset.tap;
+}
+
 function renderSettings() {
   const s = Store.settings();
   return `
@@ -4632,8 +4672,22 @@ notifyOverdueOnOpen(new Date());
 /* ---------- المزامنة بين الأجهزة (سحابة — لو cloud-sync.js محمّل) ---------- */
 if (typeof CloudSync !== "undefined" && typeof Sync !== "undefined") {
   try {
-    window.addEventListener("cloudsync:progress", () => paintSyncState());
+    window.addEventListener("cloudsync:progress", () => { paintSyncState(); paintCloudBanner(); });
+    window.addEventListener("online", () => paintCloudBanner());
+    window.addEventListener("offline", () => paintCloudBanner());
+    const bannerEl = document.getElementById("cloud-banner");
+    if (bannerEl) {
+      bannerEl.addEventListener("click", async () => {
+        if (bannerEl.dataset.tap !== "sync") return;
+        bannerEl.textContent = "بندفع التغييرات…";
+        try {
+          await CloudSync.syncNow(Store, Sync);
+        } catch (e) {}
+        paintCloudBanner();
+      });
+    }
     CloudSync.start(Store, Sync);
+    paintCloudBanner();
     // سطر التوضيح في الشل بيتغير لما الجهاز يبقى موصول بالمزامنة
     if (CloudSync.signedIn()) {
       const note = document.getElementById("demo-note");
