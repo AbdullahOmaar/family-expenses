@@ -718,6 +718,23 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("إجمالي الشهر الجاي ظاهر", rpTxt.includes("1,250"), "مفيش إجمالي");
     w.eval('reportMonth = ""');
 
+    // ---------- ٢٦) تعديل فاتورة متكررة ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    const ed = Store.addObligation({ kind: "bill", name: "النت", amount: 350, category: "فواتير", cycle: "monthly", day: 11, startDate: "2026-11-11", autoPost: true, active: true, status: "due", icon: "bolt" });
+    Store.updateObligation(ed.id, { amount: 500, day: 20, cycle: "quarterly" });
+    const edNext = Store.recurringNextDue(ed, new Date(2026, 11, 9));
+    check("التعديل غيّر المبلغ والدورة", ed.amount === 500 && ed.cycle === "quarterly", ed.amount + "/" + ed.cycle);
+    check("القادم بيتحسب بعد التعديل", !!edNext && edNext.getDate() === 20 && edNext.getMonth() === 1 && edNext.getFullYear() === 2027, String(edNext));
+    w.eval('recurEditId = "' + ed.id + '"; recurForm = true');
+    w.location.hash = "#/bills";
+    showScreen("bills");
+    const edTxt = d.getElementById("screen-bills").textContent;
+    check("فورم التعديل بيفتح بالبيانات", edTxt.includes("تعديل فاتورة متكررة"), "مفيش فورم");
+    check("المبلغ المعدّل في الفورم", (d.getElementById("recAmount") || {}).value === "500", String((d.getElementById("recAmount") || {}).value));
+    check("زرار تعديل في الفاتورة المتكررة", d.querySelectorAll("[data-rec-edit]").length === 1, String(d.querySelectorAll("[data-rec-edit]").length));
+    w.eval('recurForm = false; recurEditId = null');
+
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
     if (fails.length > 40) console.log(`  … و${fails.length - 40} كمان`);

@@ -444,7 +444,8 @@ function renderInstallments() {
 
 /* ---------- 3) الفواتير ---------- */
 /* ---------- الفواتير المتكررة ---------- */
-let recurForm = false; // فورم إضافة فاتورة متكررة مفتوح؟
+let recurForm = false; // فورم إضافة/تعديل فاتورة متكررة مفتوح؟
+let recurEditId = null; // فاتورة متكررة في وضع التعديل
 
 function arDateShort(d) {
   if (!d) return "";
@@ -473,27 +474,31 @@ function renderRecurringSection(today) {
       <div class="row-actions">
         <button class="btn small secondary" data-rec-post="${b.id}" type="button" style="flex:1 1 45%">سجّل القادم</button>
         <button class="btn small secondary" data-rec-auto="${b.id}" type="button" style="flex:1 1 45%">${b.autoPost === false ? "تسجيل تلقائي" : "تسجيل يدوي"}</button>
+        <button class="btn small secondary" data-rec-edit="${b.id}" type="button" style="flex:1 1 45%">تعديل</button>
         <button class="btn small secondary" data-rec-toggle="${b.id}" type="button" style="flex:1 1 45%">${b.active === false ? "تشغيل" : "إيقاف"}</button>
         <button class="btn small secondary" data-rec-del="${b.id}" type="button" style="flex:1 1 45%">حذف</button>
       </div>
     </div>`;
   };
+  const editing = recurEditId ? Store.bills().find((x) => x.id === recurEditId) : null;
+  const fv = (k, dflt) => (editing && editing[k] != null ? editing[k] : dflt);
   const form = recurForm ? `<div class="card form-card">
+    <div class="section-title" style="margin:0 0 8px"><h2>${editing ? "تعديل فاتورة متكررة" : "فاتورة متكررة جديدة"}</h2></div>
     <div class="form-row">
-      <label>اسم الفاتورة <input class="field-input" id="recName" type="text" placeholder="مثال: النت"></label>
-      <label>المبلغ (${curLabel()}) <input class="field-input" id="recAmount" type="number" min="1" inputmode="numeric" placeholder="350"></label>
+      <label>اسم الفاتورة <input class="field-input" id="recName" type="text" placeholder="مثال: النت" value="${esc(fv("name", ""))}"></label>
+      <label>المبلغ (${curLabel()}) <input class="field-input" id="recAmount" type="number" min="1" inputmode="numeric" placeholder="350" value="${fv("amount", "")}"></label>
     </div>
     <div class="form-row">
       <label>الدورة <select class="input" id="recCycle">
-        <option value="monthly">كل شهر</option>
-        <option value="quarterly">كل ٣ شهور</option>
-        <option value="yearly">كل سنة</option>
+        <option value="monthly"${fv("cycle", "monthly") === "monthly" ? " selected" : ""}>كل شهر</option>
+        <option value="quarterly"${fv("cycle", "monthly") === "quarterly" ? " selected" : ""}>كل ٣ شهور</option>
+        <option value="yearly"${fv("cycle", "monthly") === "yearly" ? " selected" : ""}>كل سنة</option>
       </select></label>
-      <label>يوم الاستحقاق <input class="field-input" id="recDay" type="number" min="1" max="31" value="1" inputmode="numeric"></label>
+      <label>يوم الاستحقاق <input class="field-input" id="recDay" type="number" min="1" max="31" value="${fv("day", 1)}" inputmode="numeric"></label>
     </div>
-    <div class="form-row">${arabicDateField("recStart", isoDay(today), "أول استحقاق")}</div>
+    <div class="form-row">${arabicDateField("recStart", editing && editing.startDate ? editing.startDate : isoDay(today), "أول استحقاق")}</div>
     <div class="btn-row">
-      <button class="btn" id="recSave" type="button">حفظ الفاتورة المتكررة</button>
+      <button class="btn" id="recSave" type="button">${editing ? "حفظ التعديل" : "حفظ الفاتورة المتكررة"}</button>
       <button class="btn secondary" id="recCancel" type="button">إلغاء</button>
     </div>
   </div>` : "";
@@ -3589,9 +3594,10 @@ function bindScreenEvents(route) {
       location.hash = "#/manage";
     });
     const addRec = $("#addRecurringBtn");
-    if (addRec) addRec.addEventListener("click", () => { recurForm = true; showScreen("bills"); });
+    if (addRec) addRec.addEventListener("click", () => { recurForm = true; recurEditId = null; showScreen("bills"); });
+    $$("[data-rec-edit]").forEach((b) => b.addEventListener("click", () => { recurForm = true; recurEditId = b.dataset.recEdit; showScreen("bills"); }));
     const recCancel = $("#recCancel");
-    if (recCancel) recCancel.addEventListener("click", () => { recurForm = false; showScreen("bills"); });
+    if (recCancel) recCancel.addEventListener("click", () => { recurForm = false; recurEditId = null; showScreen("bills"); });
     const recSave = $("#recSave");
     if (recSave) recSave.addEventListener("click", () => {
       const name = String(($("#recName") || {}).value || "").trim();
@@ -3601,10 +3607,16 @@ function bindScreenEvents(route) {
       const cycle = (($("#recCycle") || {}).value) || "monthly";
       const day = Math.min(31, Math.max(1, Number(($("#recDay") || {}).value) || 1));
       const startDate = parseArabicDate((($("#recStart") || {}).value) || "") || isoDay(new Date());
-      Store.addObligation({ kind: "bill", name, amount, category: "فواتير", cycle, day, startDate, autoPost: true, active: true, status: "due", icon: "bolt" });
+      if (recurEditId) {
+        Store.updateObligation(recurEditId, { name, amount, cycle, day, startDate });
+        toast("اتعدلت");
+      } else {
+        Store.addObligation({ kind: "bill", name, amount, category: "فواتير", cycle, day, startDate, autoPost: true, active: true, status: "due", icon: "bolt" });
+        toast("الفاتورة المتكررة اتضافت");
+      }
       recurForm = false;
+      recurEditId = null;
       Store.postDueRecurring(new Date());
-      toast("الفاتورة المتكررة اتضافت");
       showScreen("bills");
     });
     $$("[data-rec-post]").forEach((b) => b.addEventListener("click", () => {
