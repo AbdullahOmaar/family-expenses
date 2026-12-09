@@ -471,10 +471,10 @@ function renderRecurringSection(today) {
         <div class="end"><div class="amount num">${fmt(b.amount)}</div>${chip}</div>
       </div>
       <div class="row-actions">
-        <button class="btn small secondary" data-rec-post="${b.id}" type="button">سجّل القادم</button>
-        <button class="btn small secondary" data-rec-auto="${b.id}" type="button">${b.autoPost === false ? "تسجيل تلقائي" : "تسجيل يدوي"}</button>
-        <button class="btn small secondary" data-rec-toggle="${b.id}" type="button">${b.active === false ? "تشغيل" : "إيقاف"}</button>
-        <button class="btn small secondary" data-rec-del="${b.id}" type="button">حذف</button>
+        <button class="btn small secondary" data-rec-post="${b.id}" type="button" style="flex:1 1 45%">سجّل القادم</button>
+        <button class="btn small secondary" data-rec-auto="${b.id}" type="button" style="flex:1 1 45%">${b.autoPost === false ? "تسجيل تلقائي" : "تسجيل يدوي"}</button>
+        <button class="btn small secondary" data-rec-toggle="${b.id}" type="button" style="flex:1 1 45%">${b.active === false ? "تشغيل" : "إيقاف"}</button>
+        <button class="btn small secondary" data-rec-del="${b.id}" type="button" style="flex:1 1 45%">حذف</button>
       </div>
     </div>`;
   };
@@ -504,9 +504,16 @@ function renderRecurringSection(today) {
 }
 
 function renderBills() {
-  const t = Store.billsTotals();
   const today = new Date();
-  const rows = Store.bills().map((it) => {
+  // الفواتير المتكررة ليها قسم لوحده تحت — ما تتكررش في قائمة الشهر.
+  const plain = Store.bills().filter((it) => !it.cycle);
+  const t = {
+    total: plain.reduce((a, o) => a + o.amount, 0),
+    paid: plain.filter((o) => o.status === "paid").reduce((a, o) => a + o.amount, 0),
+    remaining: 0,
+  };
+  t.remaining = t.total - t.paid;
+  const rows = plain.map((it) => {
     const tile = it.status === "paid" ? "mint" : "";
     const actions = it.status === "due" ? `
       <div class="row-actions">
