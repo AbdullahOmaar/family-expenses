@@ -735,6 +735,25 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("زرار تعديل في الفاتورة المتكررة", d.querySelectorAll("[data-rec-edit]").length === 1, String(d.querySelectorAll("[data-rec-edit]").length));
     w.eval('recurForm = false; recurEditId = null');
 
+    // ---------- ٢٧) حذف فاتورة متكررة بتأكيد + إجراء ثانوي ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    const dl = Store.addObligation({ kind: "bill", name: "جاز", amount: 95, category: "فواتير", cycle: "monthly", day: 9, startDate: "2026-12-09", autoPost: false, active: true, status: "due", icon: "bolt" });
+    w.location.hash = "#/bills";
+    showScreen("bills");
+    const delLink = d.querySelector('[data-rec-del="' + dl.id + '"]');
+    check("الحذف إجراء ثانوي (لينك نصي)", !!delLink && String(delLink.className).includes("rec-del-link"), delLink ? delLink.className : "مفيش");
+    check("سجّل القادم زرار أساسي مش ثانوي", (() => { const b = d.querySelector('[data-rec-post="' + dl.id + '"]'); return !!b && !String(b.className).includes("secondary"); })(), "مش أساسي");
+    delLink.click();
+    const confTxt = d.getElementById("screen-bills").textContent;
+    check("تأكيد قبل الحذف", confTxt.includes("الحذف مش رجعة فيه"), "مفيش تأكيد");
+    check("الفاتورة لسه موجودة قبل التأكيد", Store.bills().some((b) => b.id === dl.id), "اتحذفت بدري");
+    d.querySelector('[data-rec-del-cancel="1"]').click();
+    check("إلغاء التأكيد بيرجّع الصف", Store.bills().some((b) => b.id === dl.id) && !d.getElementById("screen-bills").textContent.includes("الحذف مش رجعة فيه"), "لسه في تأكيد");
+    d.querySelector('[data-rec-del="' + dl.id + '"]').click();
+    d.querySelector('[data-rec-del-ok="' + dl.id + '"]').click();
+    check("بعد التأكيد اتحذفت فعلاً", !Store.bills().some((b) => b.id === dl.id), "لسه موجودة");
+
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
     if (fails.length > 40) console.log(`  … و${fails.length - 40} كمان`);

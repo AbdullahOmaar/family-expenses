@@ -446,6 +446,7 @@ function renderInstallments() {
 /* ---------- الفواتير المتكررة ---------- */
 let recurForm = false; // فورم إضافة/تعديل فاتورة متكررة مفتوح؟
 let recurEditId = null; // فاتورة متكررة في وضع التعديل
+let recurConfirmId = null; // فاتورة مستنية تأكيد الحذف
 
 function arDateShort(d) {
   if (!d) return "";
@@ -471,13 +472,21 @@ function renderRecurringSection(today) {
           <div class="due">${b.lastPosted ? "آخر تسجيل: " + b.lastPosted : "لسه ما اتسجلتش ولا مرة"}</div></div>
         <div class="end"><div class="amount num">${fmt(b.amount)}</div>${chip}</div>
       </div>
-      <div class="row-actions">
-        <button class="btn small secondary" data-rec-post="${b.id}" type="button" style="flex:1 1 45%">سجّل القادم</button>
-        <button class="btn small secondary" data-rec-auto="${b.id}" type="button" style="flex:1 1 45%">${b.autoPost === false ? "تسجيل تلقائي" : "تسجيل يدوي"}</button>
-        <button class="btn small secondary" data-rec-edit="${b.id}" type="button" style="flex:1 1 45%">تعديل</button>
-        <button class="btn small secondary" data-rec-toggle="${b.id}" type="button" style="flex:1 1 45%">${b.active === false ? "تشغيل" : "إيقاف"}</button>
-        <button class="btn small secondary" data-rec-del="${b.id}" type="button" style="flex:1 1 45%">حذف</button>
+      <div class="rec-actions">
+        <button class="btn small" data-rec-post="${b.id}" type="button" style="flex:1.6 1 0">سجّل القادم</button>
+        <button class="btn small secondary" data-rec-auto="${b.id}" type="button" style="flex:1 1 0">${b.autoPost === false ? "تسجيل تلقائي" : "تسجيل يدوي"}</button>
       </div>
+      <div class="rec-actions">
+        <button class="btn small secondary" data-rec-edit="${b.id}" type="button" style="flex:1 1 0">تعديل</button>
+        <button class="btn small secondary" data-rec-toggle="${b.id}" type="button" style="flex:1 1 0">${b.active === false ? "تشغيل" : "إيقاف"}</button>
+      </div>
+      ${recurConfirmId === b.id ? `<div class="rec-confirm">
+        <div class="due">حذف «${esc(b.name)}» نهائي؟ الحذف مش رجعة فيه.</div>
+        <div class="btn-row">
+          <button class="btn small danger" data-rec-del-ok="${b.id}" type="button">أيوه احذف</button>
+          <button class="btn small secondary" data-rec-del-cancel="1" type="button">إلغاء</button>
+        </div>
+      </div>` : `<div class="rec-foot"><button class="rec-del-link" data-rec-del="${b.id}" type="button">حذف الفاتورة</button></div>`}
     </div>`;
   };
   const editing = recurEditId ? Store.bills().find((x) => x.id === recurEditId) : null;
@@ -3635,7 +3644,13 @@ function bindScreenEvents(route) {
       showScreen("bills");
     }));
     $$("[data-rec-del]").forEach((b) => b.addEventListener("click", () => {
-      Store.deleteObligation(b.dataset.recDel);
+      recurConfirmId = b.dataset.recDel;
+      showScreen("bills");
+    }));
+    $$("[data-rec-del-cancel]").forEach((b) => b.addEventListener("click", () => { recurConfirmId = null; showScreen("bills"); }));
+    $$("[data-rec-del-ok]").forEach((b) => b.addEventListener("click", () => {
+      Store.deleteObligation(b.dataset.recDelOk);
+      recurConfirmId = null;
       toast("الفاتورة المتكررة اتحذفت");
       showScreen("bills");
     }));

@@ -821,3 +821,13 @@ a.link {
 a.link:hover { background: var(--bg); }
 a.link:focus-visible { outline: 2px solid var(--blue-dark); outline-offset: 2px; }
 .row-actions a.link { min-height: 36px; font-size: 13px; }
+
+/* ---------- الفواتير المتكررة: إجراءات مرتبة (صفين) + حذف ثانوي + تأكيد ---------- */
+.rec-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--s-2); }
+.rec-actions .btn { min-height: 36px; font-size: 13px; padding: 6px 10px; }
+.rec-foot { display: flex; justify-content: flex-end; margin-top: 2px; }
+.rec-del-link { background: none; border: 0; padding: 4px 2px; min-height: 32px; color: var(--muted-ink, #6b7280); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.rec-del-link:hover, .rec-del-link:focus-visible { color: var(--coral-ink); }
+.rec-confirm { margin-top: var(--s-2); padding: var(--s-3); border: 1.5px solid var(--coral-ink); border-radius: var(--r-md); background: var(--coral-soft, #fdeeea); }
+.rec-confirm .btn-row { margin-top: var(--s-2); }
+.btn.small.danger { background: var(--coral-ink); color: #fff; border-color: var(--coral-ink); }
