@@ -358,6 +358,8 @@ function renderHome() {
 
   <div class="section-title"><h2>أدوات</h2></div>
   <div class="hub-grid">
+    <a class="card hub-card" href="#/search"><span class="icon-tile">${icon("clipboard")}</span><div><div class="name">بحث شامل</div><div class="due">التزام أو مصروف أو محفظة — من مكان واحد</div></div></a>
+    <a class="card hub-card" href="#/search"><span class="icon-tile">${icon("clipboard")}</span><div><div class="name">بحث شامل</div><div class="due">التزام أو مصروف أو محفظة — من مكان واحد</div></div></a>
     <a class="card hub-card" href="#/manage"><span class="icon-tile">${icon("clipboard")}</span><div><div class="name">إدارة الالتزامات</div><div class="due">الأنواع السبعة — إضافة وتعديل وحذف</div></div></a>
     <a class="card hub-card" href="#/reminders"><span class="icon-tile">${icon("calendar")}</span><div><div class="name">التذكيرات</div><div class="due">7 / 3 / 1 يوم — واللي عليه الدور هذا الأسبوع</div></div></a>
     <a class="card hub-card" href="#/report"><span class="icon-tile">${icon("chart")}</span><div><div class="name">التقرير الشهري</div><div class="due">أكبر 3 بنود — من البيانات المحلية</div></div></a>
@@ -1958,6 +1960,78 @@ function obligationsCSV(rows) {
   return "\uFEFF" + [head.map(cell).join(",")].concat(lines).join("\n");
 }
 
+/* ---------- بحث شامل: الالتزامات والمصاريف والمستحقات والأهداف والمحافظ ---------- */
+let searchQuery = "";
+
+function renderSearchResults() {
+  if (!String(searchQuery).trim()) {
+    return `<div class="card"><p class="due" style="padding:6px 2px">اكتب اسم التزام أو تصنيف مصروف أو محفظة. البحث بيشمل الالتزامات والمصاريف والمستحقات والأهداف والمحافظ — مثال: «تلاجة» أو «ترفيه».</p></div>`;
+  }
+  const rows = Store.globalSearch(searchQuery);
+  if (!rows.length) {
+    return `<div class="card"><p class="due" style="padding:6px 2px">مفيش نتايج عن «${esc(searchQuery)}» — جرّب كلمة أقصر أو جزء من الاسم.</p></div>`;
+  }
+  const groups = [];
+  rows.forEach((r) => {
+    let g = groups.find((x) => x.name === r.group);
+    if (!g) { g = { name: r.group, rows: [] }; groups.push(g); }
+    g.rows.push(r);
+  });
+  return groups.map((g) => `<div class="section-title"><h2>${g.name}</h2><span class="chip">${g.rows.length}</span></div>
+  <div class="card" style="padding-top:6px;padding-bottom:6px">${g.rows.map((r) => `<a class="list-row" href="${r.href}" style="text-decoration:none;color:inherit"><span class="icon-tile">${icon("clipboard")}</span><div class="grow"><div class="name">${esc(r.title)}</div><div class="due">${esc(r.sub)}</div></div><div class="end"><div class="amount num">${fmt(r.amount)}</div></div></a>`).join("")}</div>`).join("");
+}
+
+function renderSearch() {
+  const count = String(searchQuery).trim() ? Store.globalSearch(searchQuery).length : 0;
+  return `
+  <header class="app-header">
+    <button class="icon-btn" data-go="home" type="button" aria-label="رجوع للرئيسية">${icon("back")}</button>
+    <div class="title-block"><h1>بحث شامل</h1><div class="sub">التزامات ومصاريف ومستحقات وأهداف ومحافظ — مكان واحد</div></div>
+  </header>
+  <div class="card form-card">
+    <label class="field-label" for="globalSearchInput">ابحث في كل حاجة</label>
+    <input class="input" id="globalSearchInput" type="search" placeholder="مثال: تلاجة" value="${esc(searchQuery)}" autocomplete="off">
+  </div>
+  <div id="searchResults">${renderSearchResults()}</div>
+  <p class="due" style="margin-top:8px">${String(searchQuery).trim() ? `النتايج: ${count}` : "البحث محلي على الجهاز — بيشتغل أوفلاين."}</p>`;
+}
+
+/* ---------- بحث شامل: الالتزامات والمصاريف والمستحقات والأهداف والمحافظ ---------- */
+let searchQuery = "";
+
+function renderSearchResults() {
+  if (!String(searchQuery).trim()) {
+    return `<div class="card"><p class="due" style="padding:6px 2px">اكتب اسم التزام أو تصنيف مصروف أو محفظة. البحث بيشمل الالتزامات والمصاريف والمستحقات والأهداف والمحافظ — مثال: «تلاجة» أو «ترفيه».</p></div>`;
+  }
+  const rows = Store.globalSearch(searchQuery);
+  if (!rows.length) {
+    return `<div class="card"><p class="due" style="padding:6px 2px">مفيش نتايج عن «${esc(searchQuery)}» — جرّب كلمة أقصر أو جزء من الاسم.</p></div>`;
+  }
+  const groups = [];
+  rows.forEach((r) => {
+    let g = groups.find((x) => x.name === r.group);
+    if (!g) { g = { name: r.group, rows: [] }; groups.push(g); }
+    g.rows.push(r);
+  });
+  return groups.map((g) => `<div class="section-title"><h2>${g.name}</h2><span class="chip">${g.rows.length}</span></div>
+  <div class="card" style="padding-top:6px;padding-bottom:6px">${g.rows.map((r) => `<a class="list-row" href="${r.href}" style="text-decoration:none;color:inherit"><span class="icon-tile">${icon("clipboard")}</span><div class="grow"><div class="name">${esc(r.title)}</div><div class="due">${esc(r.sub)}</div></div><div class="end"><div class="amount num">${fmt(r.amount)}</div></div></a>`).join("")}</div>`).join("");
+}
+
+function renderSearch() {
+  const count = String(searchQuery).trim() ? Store.globalSearch(searchQuery).length : 0;
+  return `
+  <header class="app-header">
+    <button class="icon-btn" data-go="home" type="button" aria-label="رجوع للرئيسية">${icon("back")}</button>
+    <div class="title-block"><h1>بحث شامل</h1><div class="sub">التزامات ومصاريف ومستحقات وأهداف ومحافظ — مكان واحد</div></div>
+  </header>
+  <div class="card form-card">
+    <label class="field-label" for="globalSearchInput">ابحث في كل حاجة</label>
+    <input class="input" id="globalSearchInput" type="search" placeholder="مثال: تلاجة" value="${esc(searchQuery)}" autocomplete="off">
+  </div>
+  <div id="searchResults">${renderSearchResults()}</div>
+  <p class="due" style="margin-top:8px">${String(searchQuery).trim() ? `النتايج: ${count}` : "البحث محلي على الجهاز — بيشتغل أوفلاين."}</p>`;
+}
+
 function renderExpenses() {
   const member = Store.currentMemberObj();
   const canSeeAll = !member || member.permission === "all";
@@ -3063,6 +3137,8 @@ const ROUTES = {
   zakat: { el: "screen-zakat", render: renderZakat, title: "مصاريف العيلة والفواتير — حاسبة الزكاة" },
   debtplan: { el: "screen-debtplan", render: renderDebtPlan, title: "مصاريف العيلة والفواتير — خطة سداد الديون" },
   expenses: { el: "screen-expenses", render: renderExpenses, title: "مصاريف العيلة والفواتير — سجل المصاريف" },
+  search: { el: "screen-search", render: renderSearch, title: "مصاريف العيلة والفواتير — بحث شامل" },
+  search: { el: "screen-search", render: renderSearch, title: "مصاريف العيلة والفواتير — بحث شامل" },
 };
 
 function currentRoute() {
@@ -3084,7 +3160,9 @@ const ROUTE_TAB = {
   members: "home", budgets: "home", goals: "home", gold: "home",
   sms: "home", security: "home", settings: "home", receivables: "home",
   seasonal: "home", requests: "home", freed: "home", wallets: "home",
-  calendar: "home", subscriptions: "home", zakat: "home", debtplan: "home", expenses: "home"
+  calendar: "home", subscriptions: "home", zakat: "home", debtplan: "home", expenses: "home",
+  search: "home",
+  search: "home"
 };
 function navTabForRoute(route, obligation) {
   if (route === "obligation") {
@@ -4208,6 +4286,28 @@ function bindScreenEvents(route) {
     }));
   }
 
+  if (route === "search") {
+    const sInput = $("#globalSearchInput");
+    if (sInput) {
+      sInput.addEventListener("input", () => {
+        searchQuery = sInput.value;
+        const box = $("#searchResults");
+        if (box) box.innerHTML = renderSearchResults();
+        if (sInput.focus) sInput.focus();
+      });
+    }
+  }
+  if (route === "search") {
+    const sInput = $("#globalSearchInput");
+    if (sInput) {
+      sInput.addEventListener("input", () => {
+        searchQuery = sInput.value;
+        const box = $("#searchResults");
+        if (box) box.innerHTML = renderSearchResults();
+        if (sInput.focus) sInput.focus();
+      });
+    }
+  }
   if (route === "expenses") {
     const monthSel = $("#expMonthSel");
     if (monthSel) monthSel.addEventListener("change", () => { expMonth = monthSel.value; expEditRow = null; showScreen("expenses"); });

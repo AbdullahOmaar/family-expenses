@@ -41,7 +41,7 @@ check("مفيش رابط بلا هدف", deadAnchors.length === 0, deadAnchors.s
 // كل شاشة مذكورة في ROUTES ليها رسم
 const rb = appSrc.slice(appSrc.indexOf("const ROUTES = {"));
 const routes = [...rb.slice(0, rb.indexOf("};")).matchAll(/^\s{2}([a-z]+):\s*\{\s*el:\s*"([^"]+)"/gm)];
-check("عدد الشاشات ٢٨", routes.length === 28, String(routes.length));
+check("عدد الشاشات ٢٩", routes.length === 29, String(routes.length));
 
 
 // عبارات تدل إن الشاشة بتقول للمستخدم يعمل إيه لما مفيش بيانات
@@ -455,6 +455,25 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("مقارنة التصنيف بالشهر اللي فات ظاهرة", expTxt.includes("عن نوفمبر 2026"), "مفيش مقارنة");
     check("الزيادة ١٠٠٪ بتتحسب صح", expTxt.includes("▲ 100%"), "مفيش ▲ 100%");
     check("التصنيف اللي وقف ببان انخفاضه", expTxt.includes("▼ 100%") && expTxt.includes("مواصلات"), "مفيش انخفاض");
+
+    // ---------- ١٥) البحث الشامل ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.addExpense(120, "ترفيه", "2026-12-01", {});
+    const obHits = Store.globalSearch("تلاجة");
+    check("البحث الشامل بيلاقي التزام بالاسم", obHits.some((h) => h.group === "التزامات" && h.title.includes("تلاجة")), JSON.stringify(obHits.slice(0, 2)));
+    const exHits = Store.globalSearch("ترفيه");
+    check("البحث الشامل بيلاقي مصروف بالتصنيف", exHits.some((h) => h.group === "مصاريف"), "مفيش مصاريف");
+    check("البحث الفاضي واللي مفيش له نتيجة بيرجعوا صفر", Store.globalSearch("").length === 0 && Store.globalSearch("zzzz").length === 0, "رجّع نتايج");
+    w.location.hash = "#/search";
+    showScreen("search");
+    const sInput = d.getElementById("globalSearchInput");
+    check("شاشة البحث فيها مربع بحث", !!sInput, "مفيش input");
+    if (sInput) {
+      sInput.value = "تلاجة";
+      sInput.dispatchEvent(new w.Event("input"));
+      check("النتايج بتظهر وانت بتكتب", d.getElementById("searchResults").textContent.includes("تلاجة"), "مفيش نتايج");
+    }
 
     // ---------- التقرير ----------
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);

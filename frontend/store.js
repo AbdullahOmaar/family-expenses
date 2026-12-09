@@ -1110,6 +1110,78 @@ const Store = {
   },
 
   // ---------- محافظ متعددة (P2-22) ----------
+  // بحث شامل محلي: بيدوّر في الالتزامات والمصاريف والمستحقات والأهداف والمحافظ
+  // وبيرجّع صفوف موحّدة (مجموعة، عنوان، تفصيل، مبلغ، رابط) لشاشة البحث.
+  globalSearch(term) {
+    const q = String(term || "").trim().toLowerCase();
+    if (!q) return [];
+    const has = (v) => String(v == null ? "" : v).toLowerCase().includes(q);
+    const out = [];
+    this.obligations().forEach((o) => {
+      const label = (typeof KIND_LABELS !== "undefined" && KIND_LABELS[o.kind]) || o.kind || "";
+      if (has(o.name) || has(label) || has(o.note) || has(o.notes)) {
+        out.push({ group: "التزامات", title: o.name, sub: label, amount: this.obligationAmount(o), href: "#/obligation/" + o.id });
+      }
+    });
+    (this.state.expenses || []).forEach((e) => {
+      if (has(e.category) || has(e.note) || String(e.amount).includes(q)) {
+        out.push({ group: "مصاريف", title: e.category, sub: e.date + (e.note ? " — " + e.note : ""), amount: e.amount, href: "#/expenses" });
+      }
+    });
+    this.receivables().forEach((r) => {
+      if (has(r.debtor) || has(r.due)) {
+        out.push({ group: "مستحقات", title: r.debtor, sub: "مستحق " + (r.due || ""), amount: r.amount, href: "#/receivables" });
+      }
+    });
+    this.goals().forEach((g) => {
+      if (has(g.name)) {
+        out.push({ group: "أهداف", title: g.name, sub: "المتجمّع " + g.saved + " من " + g.target, amount: g.target, href: "#/goals" });
+      }
+    });
+    this.wallets().forEach((wn) => {
+      if (has(wn.name)) {
+        out.push({ group: "محافظ", title: wn.name, sub: "رصيد المحفظة", amount: wn.balance, href: "#/wallets" });
+      }
+    });
+    return out.slice(0, 60);
+  },
+
+  // بحث شامل محلي: بيدوّر في الالتزامات والمصاريف والمستحقات والأهداف والمحافظ
+  // وبيرجّع صفوف موحّدة (مجموعة، عنوان، تفصيل، مبلغ، رابط) لشاشة البحث.
+  globalSearch(term) {
+    const q = String(term || "").trim().toLowerCase();
+    if (!q) return [];
+    const has = (v) => String(v == null ? "" : v).toLowerCase().includes(q);
+    const out = [];
+    this.obligations().forEach((o) => {
+      const label = (typeof KIND_LABELS !== "undefined" && KIND_LABELS[o.kind]) || o.kind || "";
+      if (has(o.name) || has(label) || has(o.note) || has(o.notes)) {
+        out.push({ group: "التزامات", title: o.name, sub: label, amount: this.obligationAmount(o), href: "#/obligation/" + o.id });
+      }
+    });
+    (this.state.expenses || []).forEach((e) => {
+      if (has(e.category) || has(e.note) || String(e.amount).includes(q)) {
+        out.push({ group: "مصاريف", title: e.category, sub: e.date + (e.note ? " — " + e.note : ""), amount: e.amount, href: "#/expenses" });
+      }
+    });
+    this.receivables().forEach((r) => {
+      if (has(r.debtor) || has(r.due)) {
+        out.push({ group: "مستحقات", title: r.debtor, sub: "مستحق " + (r.due || ""), amount: r.amount, href: "#/receivables" });
+      }
+    });
+    this.goals().forEach((g) => {
+      if (has(g.name)) {
+        out.push({ group: "أهداف", title: g.name, sub: "المتجمّع " + g.saved + " من " + g.target, amount: g.target, href: "#/goals" });
+      }
+    });
+    this.wallets().forEach((wn) => {
+      if (has(wn.name)) {
+        out.push({ group: "محافظ", title: wn.name, sub: "رصيد المحفظة", amount: wn.balance, href: "#/wallets" });
+      }
+    });
+    return out.slice(0, 60);
+  },
+
   wallets() { return this.state.wallets; },
 
   walletById(id) {
