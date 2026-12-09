@@ -260,19 +260,19 @@ function renderHome() {
       ? `<div class="card soft" style="margin-top:10px"><div class="label">إجمالي العائلة هذا الشهر</div><div class="weekly">دخل: <span class="num">${fmt(totals.family.income)}</span> ${curLabel()} — مصروف: <span class="num">${fmt(totals.family.spent)}</span> ${curLabel()} — متبقي: <span class="num">${fmt(totals.family.remaining)}</span> ${curLabel()}</div></div>`
       : `<p class="due" style="margin-top:8px">إجمالي العائلة الكامل عند الأب.</p>`;
     membersSection = `<div class="section-title"><h2>أفراد الأسرة</h2><a class="chip" href="#/members">إدارة الأفراد</a></div>
-    <div class="card" style="padding-top:6px;padding-bottom:6px">${rows}</div>
+    <div class="card tight">${rows}</div>
     ${familyRow}`;
   }
 
   const goalsSection = `<div class="section-title"><h2>أهداف الادخار</h2><a class="chip" href="#/goals">أهداف الادخار</a></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${Store.goals().map((g) => {
+  <div class="card tight">${Store.goals().map((g) => {
     const p = Store.goalProgress(g);
     return `<div class="list-row">
       <span class="icon-tile ${p.complete ? "mint" : ""}">${icon("flag")}</span>
       <div class="grow"><div class="name">${esc(g.name)}${p.complete ? ` <span class="chip" style="background:var(--mint);color:var(--mint-ink)">اكتمل</span>` : ""}</div><div class="due">مدخر <span class="num">${fmt(g.saved)}</span> من <span class="num">${fmt(g.target)}</span> ${curLabel()}</div></div>
       <div class="end"><div class="amount num">${p.pct}%</div><div class="due">من الهدف</div></div>
     </div>`;
-  }).join("") || `<p class="due" style="padding:8px 4px">لسه مفيش أهداف ادخار.</p>`}</div>`;
+  }).join("") || `<p class="due empty-note">لسه مفيش أهداف ادخار.</p>`}</div>`;
 
   return `
   <header class="app-header">
@@ -307,7 +307,7 @@ function renderHome() {
   ${membersSection}
 
   <div class="section-title"><h2>ميزانيات الشهر</h2><a class="chip" href="#/budgets">إدارة الميزانيات</a></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${Store.budgets(today).map((b) => `<div class="list-row">
+  <div class="card tight">${Store.budgets(today).map((b) => `<div class="list-row">
       <span class="icon-tile">${icon("wallet")}</span>
       <div class="grow"><div class="name">${esc(b.category)}</div><div class="due">${budgetStateHtml(b)}</div></div>
       <div class="end"><div class="amount num">${fmt(b.spent)}</div><div class="due">من ${b.limit ? fmt(b.limit) : "—"}</div></div>
@@ -326,14 +326,14 @@ function renderHome() {
   <div class="section-title"><h2>الذهب</h2><a class="chip" href="#/gold">الذهب</a></div>
   <div class="card soft">
     <div class="label">إجمالي قيمة الذهب المملوك — أصل منفصل، لا يدخل في المتبقي بعد الحجز</div>
-    <div class="big num" style="font-size:28px">${fmt(Store.goldTotal())} <span class="unit">${curLabel()}</span></div>
+    <div class="big num num-md">${fmt(Store.goldTotal())} <span class="unit">${curLabel()}</span></div>
     <div class="weekly">${Store.goldItems().map((g) => `${esc(g.name)} عيار ${g.karat}: <span class="num">${fmt(g.grams)}</span> جرام = <span class="num">${fmt(Store.goldItemValue(g))}</span> ${curLabel()}`).join(" • ") || "لسه مفيش ذهب مسجل."}</div>
   </div>
 
   <div class="section-title"><h2>محافظي</h2><a class="chip" href="#/wallets">محافظي</a></div>
   <div class="card soft">
     <div class="label">إجمالي المحافظ — فين الفلوس؟ (عرض منفصل، والمتاح الأسبوعي يُحسَب كما هو)</div>
-    <div class="big num" style="font-size:28px">${fmt(Store.walletsTotal())} <span class="unit">${curLabel()}</span></div>
+    <div class="big num num-md">${fmt(Store.walletsTotal())} <span class="unit">${curLabel()}</span></div>
     <div class="weekly">${Store.wallets().map((w) => `${esc(w.name)}: <span class="num">${fmt(w.balance)}</span>${w.balance < 0 ? ` <span style="color:var(--coral-ink);font-weight:700">(سالب ${fmt(-w.balance)})</span>` : ""}`).join(" • ")}</div>
   </div>
 
@@ -346,7 +346,7 @@ function renderHome() {
   </div>` : ""; })()}
 
   <div class="section-title"><h2>الالتزامات الجاية</h2><span class="chip">${upcoming.length} التزامات</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${rows}</div>
+  <div class="card tight">${rows}</div>
 
   <div class="btn-row">
     <button class="btn secondary" data-go="installments" type="button">شوف الأقساط</button>
@@ -463,7 +463,7 @@ function renderBills() {
     </div>
   </div>
 
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${rows}</div>
+  <div class="card tight">${rows}</div>
   <button class="btn" id="addBillBtn" type="button">+ إضافة فاتورة جديدة</button>`;
 }
 
@@ -648,7 +648,7 @@ function renderAdd() {
   const expRows = weekExps.length ? weekExps.map((e) => {
     // وضع التعديل: نفس الصف بيتحول لخانات — المبلغ والتصنيف والتاريخ
     if (editExpId === e.id) {
-      return `<div class="card" style="padding:12px;margin:8px 0;border:2px solid var(--brand, #4B7BAF)">
+      return `<div class="card editing">
       <div class="field-label" style="margin:0 2px 8px">تعديل المصروف</div>
       <div style="display:flex;gap:8px;margin-bottom:8px">
         <input class="input num" id="expAmt-${e.id}" type="number" inputmode="numeric" min="1" value="${e.amount}" aria-label="مبلغ المصروف" style="flex:1">
@@ -670,7 +670,7 @@ function renderAdd() {
         <button class="chip${asking ? " coral" : ""}" type="button" data-exp-del="${asking ? "confirm:" : ""}${e.id}"${asking ? ' style="font-weight:800"' : ""}>${asking ? "متأكد؟ احذف" : "حذف"}</button>
       </div>
     </div>`;
-  }).join("") : `<p class="due" style="padding:8px 4px">لسه مفيش مصاريف مسجلة هذا الأسبوع.</p>`;
+  }).join("") : `<p class="due empty-note">لسه مفيش مصاريف مسجلة هذا الأسبوع.</p>`;
   const chips = q.categories.map((c) =>
     `<button class="chip ${c === state.category ? "" : "ghost"}" data-cat="${c}" type="button" aria-pressed="${c === state.category}">${c}</button>`).join("");
 
@@ -725,7 +725,7 @@ function renderAdd() {
   <button class="btn" id="saveExpenseBtn" type="button" style="margin-top:16px">حفظ المصروف</button>
 
   <div class="section-title"><h2>مصاريف هذا الأسبوع</h2><span class="chip">صرفت <span class="num">${fmt(spent)}</span> ${curLabel()}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${expRows}</div>`;
+  <div class="card tight">${expRows}</div>`;
 }
 
 /* ---------- 5) إدارة الالتزامات ---------- */
@@ -802,7 +802,7 @@ function renderManage() {
       </div>`;
     }).join("");
     return `<div class="section-title"><h2>${KIND_LABELS[k]}</h2><span class="chip">${list.length}</span></div>
-    <div class="card" style="padding-top:6px;padding-bottom:6px">${rows}</div>`;
+    <div class="card tight">${rows}</div>`;
   }).join("");
 
   return `
@@ -834,7 +834,7 @@ function renderManage() {
   </div>
   ${filtered.length
     ? sections
-    : `<div class="card"><p class="due" style="padding:8px 4px">مفيش نتائج مطابقة للفلتر — امسح الفلتر أو ضيف التزام جديد.</p><div class="btn-row"><button class="btn secondary" data-clear-manage type="button">امسح الفلتر</button></div></div>`}
+    : `<div class="card"><p class="due empty-note">مفيش نتائج مطابقة للفلتر — امسح الفلتر أو ضيف التزام جديد.</p><div class="btn-row"><button class="btn secondary" data-clear-manage type="button">امسح الفلتر</button></div></div>`}
   ${manageForm.open ? renderManageForm() : `<button class="btn" id="openFormBtn" type="button">+ إضافة التزام</button>`}`;
 }
 
@@ -864,7 +864,7 @@ function renderObligation(id) {
     <div class="list-row">
       <div class="grow"><div class="name">${cycleMonthLabel(c.month)}</div><div class="due">المبلغ: <span class="num">${fmt(c.amount)}</span> ${curLabel()}</div></div>
       <div class="end"><span class="chip">${RENEWAL_STATUS_LABELS[c.status] || c.status}</span></div>
-    </div>`).join("") : `<div class="card"><p class="due" style="padding:8px 4px">لسه مفيش دورات مغلقة — أول دورة تتقفل هتظهر هنا.</p></div>`;
+    </div>`).join("") : `<div class="card"><p class="due empty-note">لسه مفيش دورات مغلقة — أول دورة تتقفل هتظهر هنا.</p></div>`;
   return `
   <header class="app-header">
     <button class="icon-btn" data-go="manage" type="button" aria-label="رجوع لإدارة الالتزامات">${icon("back")}</button>
@@ -894,7 +894,7 @@ function renderObligation(id) {
   </div>
 
   <div class="section-title"><h2>سجل التجديدات</h2><span class="chip">${log.length}</span></div>
-  ${log.length ? `<div class="card" style="padding-top:6px;padding-bottom:6px">${logRows}</div>` : logRows}
+  ${log.length ? `<div class="card tight">${logRows}</div>` : logRows}
   <div class="section-title"><h2>توصيل التذكير</h2></div>
   <div class="card form-card">
     <p class="due">الافتراضي: داخل التطبيق + واتساب (بضغطة واحدة). بدّلها لهذا الالتزام بس.</p>
@@ -929,7 +929,7 @@ function gamayaSection(o, today) {
       ${isFather && p.shortfall > 0 && !p.receivableId ? `<div class="row-actions"><button class="btn small secondary" data-gam-shortfall="${realIdx}" type="button">سجّل الفرق كمستحق على ${esc(p.member)}</button></div>` : ""}
       ${isFather && p.shortfall > 0 && p.receivableId ? `<div class="due">الفرق متسجَّل كمستحق.</div>` : ""}
     </div>`;
-  }).join("") : `<div class="card"><p class="due" style="padding:8px 4px">لسه مفيش قبض متسجَّل — أول قبض يتسجَّل هيظهر هنا.</p></div>`;
+  }).join("") : `<div class="card"><p class="due empty-note">لسه مفيش قبض متسجَّل — أول قبض يتسجَّل هيظهر هنا.</p></div>`;
   const logRows = (o.turnLog || []).length ? (o.turnLog || []).slice().reverse().map((l) => `<div class="list-row">
       <div class="grow"><div class="name">تبديل دورين</div><div class="due">${esc(l.a)} ↔ ${esc(l.b)} • ${fmtDay(new Date(l.date + "T00:00:00"))}</div></div>
     </div>`).join("") : "";
@@ -944,7 +944,7 @@ function gamayaSection(o, today) {
     <p class="due">القبض يضاف للمتبقي الشهري كدخل وللمتاح الأسبوعي بمبلغ القبض المستلم؛ والمساهمة الشهرية تستمر في شهر القبض أيضاً (تدفع ${fmt(o.round || 0)} وتقبض ${fmt(expected)} — صافي +${fmt(expected - (o.round || 0))}). القبض تتبع فقط — لا حركة فلوس حقيقية؛ محلي فقط.</p>
   </div>
   <div class="section-title"><h2>ترتيب الأدوار</h2><span class="chip">${sorted.length}</span></div>
-  ${sorted.length ? `<div class="card" style="padding-top:6px;padding-bottom:6px">${orderRows}</div>` : `<div class="card"><p class="due" style="padding:8px 4px">لسه مفيش أعضاء — عدّل الجمعية وأضف الأعضاء.</p></div>`}
+  ${sorted.length ? `<div class="card tight">${orderRows}</div>` : `<div class="card"><p class="due empty-note">لسه مفيش أعضاء — عدّل الجمعية وأضف الأعضاء.</p></div>`}
   ${isFather && sorted.length ? `<div class="card form-card">
     <div class="field"><label for="gamSwapA">بدّل دورين</label>
       <select id="gamSwapA" class="field-input">${opts}</select>
@@ -963,9 +963,9 @@ function gamayaSection(o, today) {
     <p class="due">لو المستلم أقل من المتوقع، الفرق يظهر «ناقص المبلغ» وتقدر تسجّله كمستحق على العضو.</p>
   </div>` : `<div class="card"><p class="due">تسجيل القبض وتبديل الأدوار للأب فقط — أنت تشوف الترتيب والسجل بس.</p></div>`}
   <div class="section-title"><h2>سجل القبض</h2><span class="chip">${payouts.length}</span></div>
-  ${payouts.length ? `<div class="card" style="padding-top:6px;padding-bottom:6px">${payoutRows}</div>` : payoutRows}
+  ${payouts.length ? `<div class="card tight">${payoutRows}</div>` : payoutRows}
   ${logRows ? `<div class="section-title"><h2>سجل تبديل الأدوار</h2><span class="chip">${(o.turnLog || []).length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${logRows}</div>` : ""}`;
+  <div class="card tight">${logRows}</div>` : ""}`;
 }
 
 /* ---------- 17) المستحقات — فلوس مستحقة للعيلة (P2-16) ---------- */
@@ -1026,9 +1026,9 @@ function renderReceivables() {
     <button class="btn" id="addRecBtn" type="button">+ تسجيل مستحق</button>
   </div>` : `<div class="card"><p class="due">التسجيل والتعديل للأب فقط — أنت تشوف القائمة بس.</p></div>`}
   <div class="section-title"><h2>مفتوحة</h2><span class="chip">${open.length}</span></div>
-  ${open.length ? `<div class="card" style="padding-top:6px;padding-bottom:6px">${open.map(row).join("")}</div>` : `<div class="card"><p class="due" style="padding:8px 4px">لسه مفيش مستحقات مفتوحة — سجّل أول مستحق.</p></div>`}
+  ${open.length ? `<div class="card tight">${open.map(row).join("")}</div>` : `<div class="card"><p class="due empty-note">لسه مفيش مستحقات مفتوحة — سجّل أول مستحق.</p></div>`}
   ${done.length ? `<div class="section-title"><h2>مستلمة / مشطوبة</h2><span class="chip">${done.length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${done.map(row).join("")}</div>` : ""}`;
+  <div class="card tight">${done.map(row).join("")}</div>` : ""}`;
 }
 
 /* ---------- 18) المصاريف الموسمية/السنوية (P2-15) ---------- */
@@ -1095,9 +1095,9 @@ function renderSeasonal() {
     <button class="btn" id="addSeaBtn" type="button">+ إضافة خطة موسمية</button>
   </div>` : `<div class="card"><p class="due">إضافة الخطط والتسجيل للأب فقط — أنت تشوف الخطط بس.</p></div>`}
   <div class="section-title"><h2>خطط نشطة</h2><span class="chip">${active.length}</span></div>
-  ${active.length ? `<div class="card" style="padding-top:6px;padding-bottom:6px">${active.map(row).join("")}</div>` : `<div class="card"><p class="due" style="padding:8px 4px">لسه مفيش خطط موسمية — أضف أول خطة (دخول مدارس، رمضان، عيد، رخصة).</p></div>`}
+  ${active.length ? `<div class="card tight">${active.map(row).join("")}</div>` : `<div class="card"><p class="due empty-note">لسه مفيش خطط موسمية — أضف أول خطة (دخول مدارس، رمضان، عيد، رخصة).</p></div>`}
   ${done.length ? `<div class="section-title"><h2>مكتملة</h2><span class="chip">${done.length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${done.map(row).join("")}</div>` : ""}`;
+  <div class="card tight">${done.map(row).join("")}</div>` : ""}`;
 }
 
 /* ---------- 19) طلبات مصروف الأولاد (P2-20) ---------- */
@@ -1143,9 +1143,9 @@ function renderRequests() {
     <button class="btn" id="addReqBtn" type="button">+ إرسال الطلب</button>
   </div>` : isFather ? `<div class="card"><p class="due">الطلبات للأولاد فقط — أنت توافق أو ترفض.</p></div>` : `<div class="card"><p class="due">الطلبات للأولاد فقط — أنت تشوفها قراءة فقط.</p></div>`}
   <div class="section-title"><h2>طلبات معلقة</h2><span class="chip">${pending.length}</span></div>
-  ${pending.length ? `<div class="card" style="padding-top:6px;padding-bottom:6px">${pending.map(row).join("")}</div>` : `<div class="card"><p class="due" style="padding:8px 4px">مفيش طلبات معلقة.</p></div>`}
+  ${pending.length ? `<div class="card tight">${pending.map(row).join("")}</div>` : `<div class="card"><p class="due empty-note">مفيش طلبات معلقة.</p></div>`}
   ${done.length ? `<div class="section-title"><h2>سجل الطلبات</h2><span class="chip">${done.length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${done.map(row).join("")}</div>` : ""}`;
+  <div class="card tight">${done.map(row).join("")}</div>` : ""}`;
 }
 
 /* ---------- 20) الفلوس المحررة عند انتهاء قسط (P2-21) ---------- */
@@ -1192,9 +1192,9 @@ function renderFreed() {
     <div class="weekly">سجلات محررة: ${entries.length}</div>
   </div>
   ${sugg.length ? `<div class="section-title"><h2>اقتراحات</h2></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${sugg.map((s) => `<div class="list-row"><span class="icon-tile">${icon("flag")}</span><div class="grow"><div class="name">${esc(suggLabel(s))}</div></div></div>`).join("")}</div>` : ""}
+  <div class="card tight">${sugg.map((s) => `<div class="list-row"><span class="icon-tile">${icon("flag")}</span><div class="grow"><div class="name">${esc(suggLabel(s))}</div></div></div>`).join("")}</div>` : ""}
   <div class="section-title"><h2>سجل الفلوس المحررة</h2><span class="chip">${entries.length}</span></div>
-  ${entries.length ? `<div class="card" style="padding-top:6px;padding-bottom:6px">${entries.map(row).join("")}</div>` : `<div class="card"><p class="due" style="padding:8px 4px">لسه مفيش أقساط انتهت — سجّل آخر دفعة لقسط وسيظهر مبلغه المحرر هنا.</p></div>`}`;
+  ${entries.length ? `<div class="card tight">${entries.map(row).join("")}</div>` : `<div class="card"><p class="due empty-note">لسه مفيش أقساط انتهت — سجّل آخر دفعة لقسط وسيظهر مبلغه المحرر هنا.</p></div>`}`;
 }
 
 /* ---------- 21) محافظ متعددة (P2-22) ---------- */
@@ -1238,7 +1238,7 @@ function renderWallets() {
     <div class="weekly">${ws.length} محافظ</div>
   </div>
   <div class="section-title"><h2>المحافظ</h2></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${ws.map(row).join("")}</div>
+  <div class="card tight">${ws.map(row).join("")}</div>
   ${isFather ? `<div class="section-title"><h2>إضافة محفظة</h2></div>
   <div class="card form-card">
     <div class="form-row">
@@ -1273,7 +1273,7 @@ function renderWallets() {
     <div class="btn-row"><button class="btn" id="addTransferBtn" type="button">تسجيل التحويل</button></div>
   </div>` : `<p class="due" style="margin:12px 0">إضافة المحافظ والتحويلات للأب فقط — أنت تشوف الأرصدة بس.</p>`}
   <div class="section-title"><h2>سجل التحويلات</h2><span class="chip">${trs.length}</span></div>
-  ${trs.length ? `<div class="card" style="padding-top:6px;padding-bottom:6px">${trs.map((t) => `<div class="list-row"><span class="icon-tile">${icon("wallet")}</span><div class="grow"><div class="name">من ${esc(t.fromName)} إلى ${esc(t.toName)}</div><div class="due">${fmtDay(new Date(t.date + "T00:00:00"))}</div></div><div class="end"><div class="amount num">${fmt(t.amount)}</div></div></div>`).join("")}</div>` : `<div class="card"><p class="due" style="padding:8px 4px">لسه مفيش تحويلات مسجلة.</p></div>`}`;
+  ${trs.length ? `<div class="card tight">${trs.map((t) => `<div class="list-row"><span class="icon-tile">${icon("wallet")}</span><div class="grow"><div class="name">من ${esc(t.fromName)} إلى ${esc(t.toName)}</div><div class="due">${fmtDay(new Date(t.date + "T00:00:00"))}</div></div><div class="end"><div class="amount num">${fmt(t.amount)}</div></div></div>`).join("")}</div>` : `<div class="card"><p class="due empty-note">لسه مفيش تحويلات مسجلة.</p></div>`}`;
 }
 
 /* ---------- 22) تقويم مواعيد الدفع (P2-25) ---------- */
@@ -1305,7 +1305,7 @@ function renderCalendar() {
   }
   const sheet = calDay ? (() => {
     const dayItems = byDay[calDay] || [];
-    if (!dayItems.length) return `<div class="card"><p class="due" style="padding:8px 4px">لا استحقاقات في يوم ${calDay} ${AR_MONTH_NAMES[calMonth]}.</p></div>`;
+    if (!dayItems.length) return `<div class="card"><p class="due empty-note">لا استحقاقات في يوم ${calDay} ${AR_MONTH_NAMES[calMonth]}.</p></div>`;
     const member = Store.currentMemberObj();
     const isFather = member && member.role === "father";
     const row = (it) => {
@@ -1335,7 +1335,7 @@ function renderCalendar() {
       </div>`;
     };
     return `<div class="section-title"><h2>يوم ${calDay} ${AR_MONTH_NAMES[calMonth]}</h2><span class="chip">${dayItems.length}</span></div>
-    <div class="card" style="padding-top:6px;padding-bottom:6px">${dayItems.map(row).join("")}</div>`;
+    <div class="card tight">${dayItems.map(row).join("")}</div>`;
   })() : "";
   return `
   <header class="app-header">
@@ -1390,13 +1390,13 @@ function renderSubscriptions() {
   <p class="due" style="margin-bottom:12px">الاشتراكات التزامات (سجل واحد، عرضان — والإلغاء من أي شاشة يحدّث الأخرى)؛ وبلا إلغاء تلقائي (المستخدم يلغي لدى المزود)؛ والمبالغ يدخلها المستخدم؛ ومحلي فقط.</p>
   <div class="card soft">
     <div class="label">الإجمالي الشهري للاشتراكات النشطة — ${subs.filter((o) => o.status !== "cancelled").length} اشتراك</div>
-    <div class="big num" style="font-size:28px">${fmt(total)} <span class="unit">${curLabel()}/شهر</span></div>
+    <div class="big num num-md">${fmt(total)} <span class="unit">${curLabel()}/شهر</span></div>
     ${overdue ? `<div class="due" style="color:var(--coral-ink);font-weight:700">متأخر ${fmt(overdue)} ${curLabel()} — منفصل عن الإجمالي</div>` : ""}
   </div>
   ${reminders.length ? `<div class="section-title"><h2>تذكير إلغاء</h2></div>
   <div class="card soft">${reminders.map((r) => `<div class="list-row"><span class="icon-tile">${icon("bell")}</span><div class="grow"><div class="name">${esc(r.obligation.name)}</div><div class="due">${r.kind === "cancel-today" ? "يتجدد اليوم — ألغه قبل التجديد إن أردت" : "يتجدد بعد 3 أيام — ألغه قبل التجديد إن أردت"}</div></div></div>`).join("")}</div>` : ""}
   <div class="section-title"><h2>كل الاشتراكات</h2><span class="chip">${subs.length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${subs.length ? subs.map(card).join("") : "لسه مفيش اشتراكات مسجلة."}</div>
+  <div class="card tight">${subs.length ? subs.map(card).join("") : "لسه مفيش اشتراكات مسجلة."}</div>
   ${isFather ? `<div class="section-title"><h2>أضف اشتراكاً</h2></div>
   <div class="card soft">
     <div class="form-row"><label>الاسم <input class="field-input" id="subName" placeholder="مثلاً: نتفليكس"></label>
@@ -1428,7 +1428,7 @@ function renderZakat() {
   <p class="due" style="margin-bottom:12px">الحساب دليل (لا فتوى — تأكد مع عالم)؛ والنصاب يحدده المستخدم (لا سعر ذهب لحظي أبداً)؛ والدفعة سجل فقط (لا تغيّر المتبقي ولا المتاح الأسبوعي تلقائياً)؛ ومحلي فقط.</p>
   <div class="card soft">
     <div class="label">المال المدخر (يدخله الأب)</div>
-    <div class="big num" style="font-size:28px">${fmt(c.saved)} <span class="unit">${curLabel()}</span></div>
+    <div class="big num num-md">${fmt(c.saved)} <span class="unit">${curLabel()}</span></div>
     ${isFather ? `<div class="form-row"><label>المال المدخر (${curLabel()}) <input class="field-input" type="number" inputmode="numeric" min="0" id="zakSaved" value="${c.saved}" placeholder="0"></label></div>
     <div class="row-actions"><button class="btn" id="zakSaveSaved" type="button">حفظ المبلغ المدخر</button>
     <button class="btn secondary" id="zakUseWallets" type="button">استخدم مجموع المحافظ (${fmt(Store.walletsTotal())})</button></div>` : ""}
@@ -1436,7 +1436,7 @@ function renderZakat() {
   <div class="section-title"><h2>قيمة الذهب</h2><span class="chip">تلقائي</span></div>
   <div class="card soft">
     <div class="label">قيمة الذهب الداخلة في الزكاة (تلقائياً من تتبع الذهب)</div>
-    <div class="big num" style="font-size:28px">${fmt(c.gold)} <span class="unit">${curLabel()}</span></div>
+    <div class="big num num-md">${fmt(c.gold)} <span class="unit">${curLabel()}</span></div>
     <div class="weekly">${goldItems.map((g) => `${esc(g.name)} عيار ${g.karat}: <span class="num">${fmt(g.grams)}</span> جرام = <span class="num">${fmt(Store.goldItemValue(g))}</span> ${curLabel()}${excl.has(g.id) ? " — لا يُحسب" : ""}`).join(" • ") || "لسه مفيش ذهب مسجل."}</div>
     ${isFather && goldItems.length ? `<div class="row-actions">${goldItems.map((g) => `<button class="btn small" data-zak-gold="${g.id}" type="button">${excl.has(g.id) ? "أعد " : "استبعد "}${esc(g.name)} من الزكاة</button>`).join("")}</div>
     <p class="due">ذهب الاستعمال الشخصي مشمول افتراضياً — والأب يستبعد قطعة بتبديل («يُحسب في الزكاة / لا يُحسب»)؛ والتطبيق لا يقرر الحكم الفقهي (دليل لا فتوى).</p>` : ""}
@@ -1444,7 +1444,7 @@ function renderZakat() {
   <div class="section-title"><h2>الديون المستحقة على الأب</h2><span class="chip">تلقائي للتأكيد</span></div>
   <div class="card soft">
     <div class="label">الديون (تلقائياً من الالتزامات ذات المتبقي)</div>
-    <div class="big num" style="font-size:28px">${fmt(c.debts)} <span class="unit">${curLabel()}</span></div>
+    <div class="big num num-md">${fmt(c.debts)} <span class="unit">${curLabel()}</span></div>
     <div class="weekly">${debts.map((o) => `${esc(o.name)}: <span class="num">${fmt(o.kind === "debt" ? o.amount : Store.planRemaining(o))}</span>`).join(" • ") || "لا ديون مستحقة."}</div>
   </div>
   <div class="section-title"><h2>النصاب</h2></div>
@@ -1457,15 +1457,15 @@ function renderZakat() {
   <div class="section-title"><h2>النتيجة</h2></div>
   <div class="card soft">
     <div class="label">الصافي = المال (${fmt(c.saved)}) + الذهب (${fmt(c.gold)}) − الديون (${fmt(c.debts)}) = ${fmt(c.net)} ${curLabel()} — النصاب: ${fmt(c.nisab)}</div>
-    ${c.due ? `<div class="big num" style="font-size:28px">الزكاة المستحقة: ${fmt(c.zakat)} <span class="unit">${curLabel()}</span></div>
-    <div class="due">${c.paid ? `مدفوعة ✓ (${c.year})` : "لم تُدفع بعد هذه السنة"}</div>` : `<div class="big num" style="font-size:28px">لا زكاة مستحقة</div>
+    ${c.due ? `<div class="big num num-md">الزكاة المستحقة: ${fmt(c.zakat)} <span class="unit">${curLabel()}</span></div>
+    <div class="due">${c.paid ? `مدفوعة ✓ (${c.year})` : "لم تُدفع بعد هذه السنة"}</div>` : `<div class="big num num-md">لا زكاة مستحقة</div>
     <div class="due">الصافي (${fmt(c.net)}) أقل من النصاب (${fmt(c.nisab)}).</div>`}
     <div class="due">تاريخ بلوغ النصاب (الحول): ${c.haulDate ? c.haulDate : (c.firstNisabDate ? `${c.firstNisabDate} (تلقائي — أول حساب بلغ فيه الصافي النصاب)` : "لم يُدخل")} — والزكاة مستحقة في: ${dueLabel} (سنة ميلادية كاملة بعد الحول).</div>
     ${isFather ? `<div class="form-row"><label>تاريخ بلوغ النصاب <input class="field-input" type="date" id="zakHaul" value="${c.haulDate || ""}"></label></div>
     <button class="btn" id="zakSaveHaul" type="button">حفظ تاريخ الحول</button>` : ""}
   </div>
   <div class="section-title"><h2>دفعات الزكاة</h2><span class="chip">${Store.zakatPayments().length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${Store.zakatPayments().length ? Store.zakatPayments().map((p) => `<div class="manage-row"><div class="list-row"><span class="icon-tile">${icon("check")}</span><div class="grow"><div class="name">${fmt(p.amount)} ${curLabel()} — سنة ${p.year}</div><div class="due">${fmtDay(new Date(p.date + "T00:00:00"))} • مدفوعة ✓</div></div></div>${isFather ? `<div class="row-actions"><button class="btn small" data-zak-del-pay="${p.id}" type="button">حذف الدفعة</button></div>` : ""}</div>`).join("") : "لسه مفيش دفعات زكاة مسجلة."}</div>
+  <div class="card tight">${Store.zakatPayments().length ? Store.zakatPayments().map((p) => `<div class="manage-row"><div class="list-row"><span class="icon-tile">${icon("check")}</span><div class="grow"><div class="name">${fmt(p.amount)} ${curLabel()} — سنة ${p.year}</div><div class="due">${fmtDay(new Date(p.date + "T00:00:00"))} • مدفوعة ✓</div></div></div>${isFather ? `<div class="row-actions"><button class="btn small" data-zak-del-pay="${p.id}" type="button">حذف الدفعة</button></div>` : ""}</div>`).join("") : "لسه مفيش دفعات زكاة مسجلة."}</div>
   ${isFather ? `<div class="section-title"><h2>سجّل دفعة زكاة</h2></div>
   <div class="card soft">
     <div class="form-row"><label>المبلغ (${curLabel()}) <input class="field-input" type="number" inputmode="numeric" min="1" id="zakPayAmount" placeholder="3,500"></label>
@@ -1535,11 +1535,11 @@ function renderDebtPlan() {
     <button class="btn ${method === "avalanche" ? "" : "secondary"}" data-dp-method="avalanche" type="button">الأعلى تكلفة أولاً (الانهيار)</button>
   </div>` : `<p class="due">طريقة الترتيب: ${method === "snowball" ? "الأصغر أولاً (كرة الثلج)" : "الأعلى تكلفة أولاً (الانهيار)"}.</p>`}
   <div class="section-title"><h2>الديون بالترتيب</h2><span class="chip">${list.length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${list.length ? list.map(row).join("") : "لسه مفيش ديون في الخطة — أضف التزاماً أو أدخل ديناً من الإدارة."}</div>
+  <div class="card tight">${list.length ? list.map(row).join("") : "لسه مفيش ديون في الخطة — أضف التزاماً أو أدخل ديناً من الإدارة."}</div>
   ${completed.length ? `<div class="section-title"><h2>ديون مكتملة</h2><span class="chip">${completed.length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${completed.map((o) => `<div class="manage-row"><div class="list-row"><span class="icon-tile mint">${icon("check")}</span><div class="grow"><div class="name">${esc(o.name)} — مكتمل ✓</div><div class="due">دفعته الشهرية أصبحت مالاً محرراً حسب آلية التحرير (بلا سجل محرر ثانٍ).</div></div></div></div>`).join("")}</div>` : ""}
+  <div class="card tight">${completed.map((o) => `<div class="manage-row"><div class="list-row"><span class="icon-tile mint">${icon("check")}</span><div class="grow"><div class="name">${esc(o.name)} — مكتمل ✓</div><div class="due">دفعته الشهرية أصبحت مالاً محرراً حسب آلية التحرير (بلا سجل محرر ثانٍ).</div></div></div></div>`).join("")}</div>` : ""}
   <div class="section-title"><h2>التزامات أخرى (متكررة — خارج الخطة افتراضياً)</h2></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${others.length ? others.map((o) => `<div class="manage-row"><div class="list-row"><span class="icon-tile">${icon(o.icon || "wallet")}</span><div class="grow"><div class="name">${esc(o.name)}</div><div class="due">${KIND_LABELS[o.kind] || o.kind} • ${fmt(Store.obligationAmount(o))} ${curLabel()}${inPlan(o.id) ? " • في الخطة" : " • خارج الخطة (متكرر — بلا موعد تحرر)"}</div></div></div>${isFather ? `<div class="row-actions"><button class="btn small secondary" data-dp-toggle="${o.id}" type="button">${inPlan(o.id) ? "أخرج من الخطة" : "أدخل في الخطة"}</button></div>` : ""}</div>`).join("") : "مفيش التزامات متكررة."}</div>`;
+  <div class="card tight">${others.length ? others.map((o) => `<div class="manage-row"><div class="list-row"><span class="icon-tile">${icon(o.icon || "wallet")}</span><div class="grow"><div class="name">${esc(o.name)}</div><div class="due">${KIND_LABELS[o.kind] || o.kind} • ${fmt(Store.obligationAmount(o))} ${curLabel()}${inPlan(o.id) ? " • في الخطة" : " • خارج الخطة (متكرر — بلا موعد تحرر)"}</div></div></div>${isFather ? `<div class="row-actions"><button class="btn small secondary" data-dp-toggle="${o.id}" type="button">${inPlan(o.id) ? "أخرج من الخطة" : "أدخل في الخطة"}</button></div>` : ""}</div>`).join("") : "مفيش التزامات متكررة."}</div>`;
 }
 
 function renderManageForm() {
@@ -1702,7 +1702,7 @@ function renderReminders() {
   }).join("") : "";
   const recSection = recRems.length ? `
   <div class="section-title"><h2>مستحقات</h2><span class="chip">${recRems.length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${recRows}</div>` : "";
+  <div class="card tight">${recRows}</div>` : "";
   const gamRems = Store.gamayaReminders(today);
   const gamRows = gamRems.length ? gamRems.map((gr) => {
     const diff = daysBetween(today, gr.due);
@@ -1717,7 +1717,7 @@ function renderReminders() {
   }).join("") : "";
   const gamSection = gamRems.length ? `
   <div class="section-title"><h2>جمعية</h2><span class="chip">${gamRems.length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${gamRows}</div>` : "";
+  <div class="card tight">${gamRows}</div>` : "";
   const seaRems = Store.seasonalReminders(today);
   const seaRows = seaRems.length ? seaRems.map((sr) => {
     const diff = daysBetween(today, sr.due);
@@ -1732,7 +1732,7 @@ function renderReminders() {
   }).join("") : "";
   const seaSection = seaRems.length ? `
   <div class="section-title"><h2>موسمية</h2><span class="chip">${seaRems.length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${seaRows}</div>` : "";
+  <div class="card tight">${seaRows}</div>` : "";
   const reqRems = Store.pendingRequests();
   const reqRows = reqRems.length ? reqRems.map((r) => `<div class="manage-row">
       <div class="list-row">
@@ -1743,7 +1743,7 @@ function renderReminders() {
     </div>`).join("") : "";
   const reqSection = reqRems.length ? `
   <div class="section-title"><h2>طلبات</h2><span class="chip">${reqRems.length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${reqRows}</div>` : "";
+  <div class="card tight">${reqRows}</div>` : "";
   const week = Store.weekList(today);
   const weekRows = week.length ? week.map((r) => {
     const diff = daysBetween(today, r.due);
@@ -1759,7 +1759,7 @@ function renderReminders() {
         <button class="btn small secondary" data-mark-paid="${r.ob.id}" type="button">تم الدفع</button>
       </div>
     </div>`;
-  }).join("") : `<div class="card"><p class="due" style="padding:8px 4px">مفيش التزامات هذا الأسبوع — كل حاجة متظبطة.</p></div>`;
+  }).join("") : `<div class="card"><p class="due empty-note">مفيش التزامات هذا الأسبوع — كل حاجة متظبطة.</p></div>`;
 
   const allRaw = Store.reminders(today);
   const all = remOverdueOnly ? allRaw.filter((r) => r.overdue) : allRaw;
@@ -1793,7 +1793,7 @@ function renderReminders() {
   const dlvSection = dlv.length ? `
   <div class="section-title"><h2>سجل التوصيل</h2><span class="chip">${dlv.length}</span></div>
   <p class="due" style="margin-bottom:8px">لـ wa.me يُسجَّل الضغط على زر الإرسال — مش تأكيد وصول رسالة واتساب.</p>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${dlvRows}</div>` : "";
+  <div class="card tight">${dlvRows}</div>` : "";
 
   return `
   <header class="app-header">
@@ -1815,7 +1815,7 @@ function renderReminders() {
   </div>
 
   <div class="section-title"><h2>اللي عليه الدور هذا الأسبوع</h2><span class="chip">${week.length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${weekRows}</div>
+  <div class="card tight">${weekRows}</div>
 
   <div class="section-title"><h2>كل التذكيرات</h2><span class="chip">${all.length}</span></div>
   ${allRows}
@@ -1961,7 +1961,7 @@ function renderReport() {
   ${trendHtml}
 
   <div class="section-title"><h2>أكبر 3 بنود</h2></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${top}</div>
+  <div class="card tight">${top}</div>
 
   <div class="btn-row">
     <button class="btn" id="exportBtn" type="button">تصدير Excel</button>
@@ -2020,11 +2020,11 @@ let searchQuery = "";
 
 function renderSearchResults() {
   if (!String(searchQuery).trim()) {
-    return `<div class="card"><p class="due" style="padding:6px 2px">اكتب اسم التزام أو تصنيف مصروف أو محفظة. البحث بيشمل الالتزامات والمصاريف والمستحقات والأهداف والمحافظ — مثال: «تلاجة» أو «ترفيه».</p></div>`;
+    return `<div class="card"><p class="due empty-note">اكتب اسم التزام أو تصنيف مصروف أو محفظة. البحث بيشمل الالتزامات والمصاريف والمستحقات والأهداف والمحافظ — مثال: «تلاجة» أو «ترفيه».</p></div>`;
   }
   const rows = Store.globalSearch(searchQuery);
   if (!rows.length) {
-    return `<div class="card"><p class="due" style="padding:6px 2px">مفيش نتايج عن «${esc(searchQuery)}» — جرّب كلمة أقصر أو جزء من الاسم.</p></div>`;
+    return `<div class="card"><p class="due empty-note">مفيش نتايج عن «${esc(searchQuery)}» — جرّب كلمة أقصر أو جزء من الاسم.</p></div>`;
   }
   const groups = [];
   rows.forEach((r) => {
@@ -2033,7 +2033,7 @@ function renderSearchResults() {
     g.rows.push(r);
   });
   return groups.map((g) => `<div class="section-title"><h2>${g.name}</h2><span class="chip">${g.rows.length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${g.rows.map((r) => `<a class="list-row" href="${r.href}" style="text-decoration:none;color:inherit"><span class="icon-tile">${icon("clipboard")}</span><div class="grow"><div class="name">${esc(r.title)}</div><div class="due">${esc(r.sub)}</div></div><div class="end"><div class="amount num">${fmt(r.amount)}</div></div></a>`).join("")}</div>`).join("");
+  <div class="card tight">${g.rows.map((r) => `<a class="list-row" href="${r.href}" style="text-decoration:none;color:inherit"><span class="icon-tile">${icon("clipboard")}</span><div class="grow"><div class="name">${esc(r.title)}</div><div class="due">${esc(r.sub)}</div></div><div class="end"><div class="amount num">${fmt(r.amount)}</div></div></a>`).join("")}</div>`).join("");
 }
 
 function renderSearch() {
@@ -2056,11 +2056,11 @@ let searchQuery = "";
 
 function renderSearchResults() {
   if (!String(searchQuery).trim()) {
-    return `<div class="card"><p class="due" style="padding:6px 2px">اكتب اسم التزام أو تصنيف مصروف أو محفظة. البحث بيشمل الالتزامات والمصاريف والمستحقات والأهداف والمحافظ — مثال: «تلاجة» أو «ترفيه».</p></div>`;
+    return `<div class="card"><p class="due empty-note">اكتب اسم التزام أو تصنيف مصروف أو محفظة. البحث بيشمل الالتزامات والمصاريف والمستحقات والأهداف والمحافظ — مثال: «تلاجة» أو «ترفيه».</p></div>`;
   }
   const rows = Store.globalSearch(searchQuery);
   if (!rows.length) {
-    return `<div class="card"><p class="due" style="padding:6px 2px">مفيش نتايج عن «${esc(searchQuery)}» — جرّب كلمة أقصر أو جزء من الاسم.</p></div>`;
+    return `<div class="card"><p class="due empty-note">مفيش نتايج عن «${esc(searchQuery)}» — جرّب كلمة أقصر أو جزء من الاسم.</p></div>`;
   }
   const groups = [];
   rows.forEach((r) => {
@@ -2069,7 +2069,7 @@ function renderSearchResults() {
     g.rows.push(r);
   });
   return groups.map((g) => `<div class="section-title"><h2>${g.name}</h2><span class="chip">${g.rows.length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${g.rows.map((r) => `<a class="list-row" href="${r.href}" style="text-decoration:none;color:inherit"><span class="icon-tile">${icon("clipboard")}</span><div class="grow"><div class="name">${esc(r.title)}</div><div class="due">${esc(r.sub)}</div></div><div class="end"><div class="amount num">${fmt(r.amount)}</div></div></a>`).join("")}</div>`).join("");
+  <div class="card tight">${g.rows.map((r) => `<a class="list-row" href="${r.href}" style="text-decoration:none;color:inherit"><span class="icon-tile">${icon("clipboard")}</span><div class="grow"><div class="name">${esc(r.title)}</div><div class="due">${esc(r.sub)}</div></div><div class="end"><div class="amount num">${fmt(r.amount)}</div></div></a>`).join("")}</div>`).join("");
 }
 
 function renderSearch() {
@@ -2147,7 +2147,7 @@ function renderExpenses() {
     const w = Store.walletById(e.walletId);
     const owner = Store.memberById(e.owner || "father");
     if (expEditRow === e.id) {
-      return `<div class="card" style="padding:12px;margin:8px 0;border:2px solid var(--brand, #4B7BAF)">
+      return `<div class="card editing">
       <div class="field-label" style="margin:0 2px 8px">تعديل المصروف</div>
       <div style="display:flex;gap:8px;margin-bottom:8px">
         <input class="input num" id="exp2-amount-${e.id}" type="number" inputmode="numeric" min="1" value="${e.amount}" aria-label="مبلغ المصروف" style="flex:1">
@@ -2209,12 +2209,12 @@ function renderExpenses() {
     <div class="btn-row"><button class="btn secondary" id="expCsvBtn" type="button">تصدير المعروض CSV</button></div>
   </div>
   ${catRows.length ? `<div class="section-title"><h2>حسب التصنيف</h2><span class="chip">${catRows.length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${catRows.map((c) => `<div class="list-row"><span class="icon-tile">${icon("chart")}</span><div class="grow"><div class="name">${esc(c.category)}</div><div class="due">${c.count} مصروف</div>${catDelta(c.category)}${budgetLine(c.category)}</div><div class="end"><div class="amount num">${fmt(c.total)}</div></div></div>`).join("")}</div>` : ""}
+  <div class="card tight">${catRows.map((c) => `<div class="list-row"><span class="icon-tile">${icon("chart")}</span><div class="grow"><div class="name">${esc(c.category)}</div><div class="due">${c.count} مصروف</div>${catDelta(c.category)}${budgetLine(c.category)}</div><div class="end"><div class="amount num">${fmt(c.total)}</div></div></div>`).join("")}</div>` : ""}
   ${byOwner.length ? `<div class="section-title"><h2>حسب الفرد</h2><span class="chip">${byOwner.length}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${byOwner.map((m) => `<div class="list-row"><span class="icon-tile">${icon("users")}</span><div class="grow"><div class="name">${esc(m.name)}</div><div class="due">${m.count} مصروف</div></div><div class="end"><div class="amount num">${fmt(m.total)}</div></div></div>`).join("")}</div>` : ""}
+  <div class="card tight">${byOwner.map((m) => `<div class="list-row"><span class="icon-tile">${icon("users")}</span><div class="grow"><div class="name">${esc(m.name)}</div><div class="due">${m.count} مصروف</div></div><div class="end"><div class="amount num">${fmt(m.total)}</div></div></div>`).join("")}</div>` : ""}
   <div class="section-title"><h2>المصاريف</h2><a class="chip" href="#/add">+ إضافة مصروف</a></div>
-  ${list.length ? `<div class="card" style="padding-top:6px;padding-bottom:6px">${list.map(row).join("")}</div>`
-    : `<div class="card"><p class="due" style="padding:8px 4px">مفيش مصاريف في الفترة دي — غيّر الفلتر أو اضغط «+ إضافة مصروف» لتسجيل أول مصروف.</p></div>`}
+  ${list.length ? `<div class="card tight">${list.map(row).join("")}</div>`
+    : `<div class="card"><p class="due empty-note">مفيش مصاريف في الفترة دي — غيّر الفلتر أو اضغط «+ إضافة مصروف» لتسجيل أول مصروف.</p></div>`}
   ${expUndo ? `<div class="card form-card"><div class="list-row"><div class="grow"><div class="name">اتحذف مصروف ${esc(expUndo.category)} — ${fmt(expUndo.amount)} ${curLabel()}</div><div class="due">تقدر ترجّعه قبل ما تسيب الشاشة</div></div><div class="end"><button class="btn small" id="expUndoBtn" type="button">تراجع</button></div></div></div>` : ""}`;
 }
 
@@ -2258,7 +2258,7 @@ function renderRoles() {
       <div class="weekly">المتاح هذا الأسبوع: <span class="num">${fmt(Store.weeklyAvailable(today))}</span> ${curLabel()}</div>
     </div>
     <div class="section-title"><h2>الالتزامات ${view.role === "mother" ? "المشتركة" : ""}</h2><span class="chip">${view.obligations.length}</span></div>
-    <div class="card" style="padding-top:6px;padding-bottom:6px">${rows}</div>
+    <div class="card tight">${rows}</div>
     ${view.hiddenCount ? `<p class="due" style="margin-top:12px">مخفي عن هذا الدور: ${view.hiddenCount} التزام خاص بالأب.</p>` : ""}`;
   }
 
@@ -2484,7 +2484,7 @@ function renderGoals() {
   </header>
 
   <p class="due">الادخار تخصيص محلي فقط — لا حساب بنكي ولا تحويل فعلي؛ الإضافة تسجيل فقط ولا تخصم من المتاح (المتاح هذا الأسبوع: <span class="num">${fmt(weekly)}</span> ${curLabel()}). الأهداف عائلية — ظاهرة لكل الأفراد. التاريخ المستهدف للعرض فقط. لو المدخر تجاوز الهدف تظهر النسبة الحقيقية والشريط يقف عند 100%. اكتمال الهدف لا يحذفه — يفضل ظاهراً بعلامة «اكتمل الهدف»؛ والحذف يدوي فقط.</p>
-  ${cards || `<p class="due" style="padding:8px 4px">لسه مفيش أهداف — أضف أول هدف تحت.</p>`}
+  ${cards || `<p class="due empty-note">لسه مفيش أهداف — أضف أول هدف تحت.</p>`}
   ${addForm}`;
 }
 
@@ -2543,10 +2543,10 @@ function renderGold() {
   </div>
 
   <div class="section-title"><h2>سعر الجرام (يدوي)</h2></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${priceRows}</div>
+  <div class="card tight">${priceRows}</div>
 
   <div class="section-title"><h2>الذهب المملوك</h2></div>
-  ${itemCards || `<p class="due" style="padding:8px 4px">لسه مفيش ذهب مسجل — سجّل أول شراء تحت.</p>`}
+  ${itemCards || `<p class="due empty-note">لسه مفيش ذهب مسجل — سجّل أول شراء تحت.</p>`}
 
   <div class="section-title"><h2>شراء ذهب</h2></div>
   <div class="card form-card">
@@ -2575,7 +2575,7 @@ function renderGold() {
   </div>
 
   <div class="section-title"><h2>سجل المشتريات والمبيعات</h2></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${txRows || `<p class="due" style="padding:8px 4px">لسه مفيش عمليات مسجلة.</p>`}</div>`;
+  <div class="card tight">${txRows || `<p class="due empty-note">لسه مفيش عمليات مسجلة.</p>`}</div>`;
 }
 
 /* ---------- 13) رسائل البنك (P2-6) ---------- */
@@ -2651,7 +2651,7 @@ function renderSms() {
 
   <div class="section-title"><h2>سجل الرسائل المحللة</h2></div>
   <p class="due">حذف قيد من السجل لا يحذف المصروف.</p>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${logRows || `<p class="due" style="padding:8px 4px">لسه مفيش رسائل محللة.</p>`}</div>`;
+  <div class="card tight">${logRows || `<p class="due empty-note">لسه مفيش رسائل محللة.</p>`}</div>`;
 }
 
 /* ---------- 14) قفل PIN + نسخ احتياطي (P2-18) ---------- */

@@ -797,3 +797,10 @@ select.input, .select-pill {
 .row-actions .btn { min-height: 36px; font-size: 13px; }
 /* كارت التنبيه: نفس سماكة حدود النظام بدل 2px */
 .card.alert { border-width: 1.5px; border-color: var(--coral-ink); box-shadow: none; }
+
+/* كلاسات موحّدة بدل تنسيقات مكتوبة جوه الصفحات */
+.card.tight { padding-top: var(--s-2); padding-bottom: var(--s-2); }
+.empty-note { padding: var(--s-2) 2px; margin: 0; }
+.num-lg { font-size: 28px; }
+.big.num.num-md { font-size: 28px; }
+.card.editing { border-color: var(--blue); box-shadow: var(--ring); margin: var(--s-2) 0; }
