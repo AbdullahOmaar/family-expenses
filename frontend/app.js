@@ -1326,7 +1326,7 @@ function renderCalendar() {
         ? `<button class="btn small" data-cal-pay="${it.obligationId}" type="button">تم الدفع</button>` : "";
       const recBtn = isFather && it.kind === "receivable"
         ? `<button class="btn small" data-cal-rec="${it.receivableId}" type="button">تم الاستلام</button>` : "";
-      const link = it.obligationId ? `<a href="#/obligation/${it.obligationId}">التفاصيل</a>` : "";
+      const link = it.obligationId ? `<a class="link" href="#/obligation/${it.obligationId}">التفاصيل</a>` : "";
       return `<div class="manage-row">
         <div class="list-row">
           <span class="icon-tile${it.type === "payout" ? " mint" : ""}">${icon(it.kind === "receivable" || it.kind === "gamaya-payout" ? "wallet" : "calendar")}</span>
@@ -1407,7 +1407,7 @@ function renderSubscriptions() {
       </div>
       ${isFather ? `<div class="row-actions">${cancelled
         ? `<button class="btn small" data-sub-react="${o.id}" type="button">إعادة التفعيل</button>`
-        : `<button class="btn small" data-sub-cancel="${o.id}" type="button">أُلغي</button>`}<a href="#/obligation/${o.id}">التفاصيل</a></div>` : ""}
+        : `<button class="btn small" data-sub-cancel="${o.id}" type="button">أُلغي</button>`}<a class="link" href="#/obligation/${o.id}">التفاصيل</a></div>` : ""}
     </div>`;
   };
   return `

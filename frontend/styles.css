@@ -804,3 +804,20 @@ select.input, .select-pill {
 .num-lg { font-size: 28px; }
 .big.num.num-md { font-size: 28px; }
 .card.editing { border-color: var(--blue); box-shadow: var(--ring); margin: var(--s-2) 0; }
+
+/* روابط نصية بنظام التصميم — بدل شكل المتصفح الافتراضي (أزرق + underline) */
+a.link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--blue-dark);
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
+  border-radius: 10px;
+}
+a.link:hover { background: var(--bg); }
+a.link:focus-visible { outline: 2px solid var(--blue-dark); outline-offset: 2px; }
+.row-actions a.link { min-height: 36px; font-size: 13px; }
