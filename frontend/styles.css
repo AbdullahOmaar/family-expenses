@@ -53,7 +53,7 @@ html, body {
   margin: 0 auto;
   min-height: 100vh;
   min-height: 100dvh;
-  background: var(--white);
+  background: var(--surface);
   display: flex;
   flex-direction: column;
   position: relative;
@@ -124,7 +124,7 @@ main {
 
 /* ---------- الكروت ---------- */
 .card {
-  background: var(--white);
+  background: var(--surface);
   border: 1px solid var(--card-border);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow);
@@ -162,7 +162,7 @@ a.card { display: block; text-decoration: none; color: inherit; }
 }
 .chip.mint { background: var(--mint); color: var(--mint-ink); }
 .chip.coral { background: var(--coral); color: var(--coral-ink); } /* حالة «متأخر» فقط — حسب الدليل */
-.chip.ghost { background: var(--white); border: 1.5px solid var(--card-border); color: var(--ink-soft); }
+.chip.ghost { background: var(--surface); border: 1.5px solid var(--card-border); color: var(--ink-soft); }
 .chip[aria-pressed="true"] { background: var(--blue-light); color: var(--ink); border: 2px solid var(--blue); }
 
 /* ---------- لوحة الشهر ---------- */
@@ -186,7 +186,7 @@ a.card { display: block; text-decoration: none; color: inherit; }
 }
 .money-box {
   flex: 1;
-  background: var(--white);
+  background: var(--surface);
   border: 1px solid var(--card-border);
   border-radius: 18px;
   padding: 12px 10px;
@@ -233,7 +233,7 @@ a.card { display: block; text-decoration: none; color: inherit; }
   margin-bottom: 6px;
 }
 .summary-box {
-  background: var(--white);
+  background: var(--surface);
   border: 1px solid var(--card-border);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow);
@@ -367,7 +367,7 @@ a.card { display: block; text-decoration: none; color: inherit; }
   font-weight: 800;
   color: var(--ink);
   text-align: center;
-  background: var(--white);
+  background: var(--surface);
   font-family: inherit;
 }
 .amount-input::placeholder { color: #5B6B7C; }
@@ -421,7 +421,7 @@ a.card { display: block; text-decoration: none; color: inherit; }
 }
 .btn:active { background: var(--blue-dark); }
 .btn.secondary {
-  background: var(--white);
+  background: var(--surface);
   color: var(--blue-dark);
   border: 2px solid var(--blue-light);
   box-shadow: none;
@@ -491,7 +491,7 @@ a.card { display: block; text-decoration: none; color: inherit; }
   transform: translateX(-50%);
   width: 100%;
   max-width: 430px;
-  background: var(--white);
+  background: var(--surface);
   border-top: 1px solid var(--card-border);
   display: flex;
   padding: 8px 8px calc(10px + env(safe-area-inset-bottom, 0px));
@@ -554,7 +554,7 @@ a.card { display: block; text-decoration: none; color: inherit; }
 .form-card h2 { font-size: 17px; font-weight: 800; margin-bottom: 12px; }
 .field { margin-bottom: 12px; }
 .field > label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 6px; }
-.field-input { width: 100%; min-height: 48px; border: 1.5px solid var(--card-border); border-radius: 12px; padding: 10px 14px; font-family: inherit; font-size: 16px; color: var(--ink); background: var(--white); }
+.field-input { width: 100%; min-height: 48px; border: 1.5px solid var(--card-border); border-radius: 12px; padding: 10px 14px; font-family: inherit; font-size: 16px; color: var(--ink); background: var(--surface); }
 .field-input:focus-visible { outline: 3px solid var(--blue); outline-offset: 1px; border-color: var(--blue); }
 .check-row { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; margin-bottom: 12px; min-height: 48px; }
 .check-row input { width: 22px; height: 22px; accent-color: var(--blue); }
@@ -575,7 +575,7 @@ a.card { display: block; text-decoration: none; color: inherit; }
 
 /* ---------- أدوار العائلة ---------- */
 .role-switch { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-.role-btn { min-height: 48px; border-radius: 14px; border: 1.5px solid var(--card-border); background: var(--white); font-family: inherit; font-size: 16px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.role-btn { min-height: 48px; border-radius: 14px; border: 1.5px solid var(--card-border); background: var(--surface); font-family: inherit; font-size: 16px; font-weight: 700; color: var(--ink); cursor: pointer; }
 .role-btn.active { background: var(--blue-light); border: 2px solid var(--blue); }
 .role-note { font-size: 14px; color: var(--ink-soft); line-height: 1.6; margin-bottom: 16px; }
 
@@ -841,3 +841,33 @@ a.link:focus-visible { outline: 2px solid var(--blue-dark); outline-offset: 2px;
   font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
 }
 .nav-badge[hidden] { display: none; }
+
+/* ---------- الوضع الغامق (0031) ---------- */
+html[data-theme="dark"] {
+  --bg: #0B1117;
+  --surface: #131A22;
+  --surface-2: #1A2430;
+  --border: #24303D;
+  --border-strong: #2F3D4C;
+  --ink: #E8EEF5;
+  --ink-2: #A7B4C2;
+  --ink-3: #8A97A6;
+  --blue: #7FB0E6;
+  --blue-dark: #A8C9F0;
+  --blue-light: #1E2A38;
+  --blue-soft: #18222D;
+  --mint: #12332A;
+  --mint-ink: #7FE0B0;
+  --coral: #3A1F16;
+  --coral-ink: #F0A98A;
+  --elev-1: 0 1px 2px rgba(0, 0, 0, .5);
+  --elev-2: 0 8px 24px rgba(0, 0, 0, .6);
+}
+html[data-theme="dark"] body, html[data-theme="dark"] .app { background: var(--bg); }
+html[data-theme="dark"] .app { box-shadow: none; }
+html[data-theme="dark"] .icon-tile { background: var(--surface-2); color: var(--blue-dark); }
+html[data-theme="dark"] .btn { background: #3F6EA6; color: #FFFFFF; }
+html[data-theme="dark"] .btn:active { background: #35608F; }
+html[data-theme="dark"] .btn.secondary { background: var(--surface-2); color: var(--ink); border-color: var(--border-strong); }
+html[data-theme="dark"] .nav-btn.active { background: var(--surface-2); }
+.theme-btn { flex: 1 1 0; min-width: 92px; }

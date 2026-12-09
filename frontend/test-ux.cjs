@@ -854,6 +854,27 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     check("المتوسط اليومي وأعلى يوم ظاهرين", repTxt30.includes("المتوسط اليومي") && repTxt30.includes("أعلى يوم"), "ناقص");
     w.eval('reportMonth = ""');
 
+    // ---------- ٣١) الوضع الغامق ----------
+    Store.reset();
+    Store.updateSettings({ onboarded: true });
+    Store.setTheme("light");
+    w.eval("applyTheme()");
+    check("الوضع الافتراضي فاتح", d.documentElement.getAttribute("data-theme") === "light", String(d.documentElement.getAttribute("data-theme")));
+    Store.setTheme("dark");
+    w.eval("applyTheme()");
+    check("الوضع الغامق بيتفعّل", d.documentElement.getAttribute("data-theme") === "dark", String(d.documentElement.getAttribute("data-theme")));
+    check("الإعداد بيتحفظ", Store.settings().theme === "dark", String(Store.settings().theme));
+    Store.setTheme("auto");
+    check("«حسب الجهاز» بيتحفظ", Store.settings().theme === "auto", String(Store.settings().theme));
+    check("قيمة غريبة بترجع للفاتح", Store.setTheme("xyz") === "light" && Store.settings().theme === "light", String(Store.settings().theme));
+    w.location.hash = "#/settings";
+    showScreen("settings");
+    check("أزرار الشكل التلاتة في الإعدادات", !!d.getElementById("themeLight") && !!d.getElementById("themeDark") && !!d.getElementById("themeAuto"), "ناقص");
+    d.getElementById("themeDark").click();
+    check("الضغط على «غامق» بيغيّر الشكل", d.documentElement.getAttribute("data-theme") === "dark", String(d.documentElement.getAttribute("data-theme")));
+    d.getElementById("themeLight").click();
+    check("الرجوع للفاتح شغال", d.documentElement.getAttribute("data-theme") === "light" && Store.settings().theme === "light", String(Store.settings().theme));
+
     console.log(`TEST UX: ${pass} passed, ${fails.length} failed`);
     fails.slice(0, 40).forEach((f) => console.log("  FAIL " + f));
     if (fails.length > 40) console.log(`  … و${fails.length - 40} كمان`);

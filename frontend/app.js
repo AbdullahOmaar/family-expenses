@@ -3341,6 +3341,16 @@ function renderSettings() {
 
   <p class="due">كل حاجة بتتحفظ في الجهاز فورًا، وبتتزامن مع سيرفر العيلة لما تتصل؛ العملة تسمية فقط بلا تحويل؛ اللغة عربي فقط في v1؛ يوم القبض يُخزَّن ويُعرض فقط — دورة الشهر تقويمية.</p>
 
+  <div class="section-title"><h2>الشكل</h2></div>
+  <div class="card form-card">
+    <p class="due">الوضع الغامق بيغيّر ألوان التطبيق كلها؛ «حسب الجهاز» بيتبع إعداد الجهاز نفسه.</p>
+    <div class="btn-row wrap">
+      <button class="role-btn theme-btn${(s.theme || "light") === "light" ? " active" : ""}" id="themeLight" type="button">فاتح</button>
+      <button class="role-btn theme-btn${s.theme === "dark" ? " active" : ""}" id="themeDark" type="button">غامق</button>
+      <button class="role-btn theme-btn${s.theme === "auto" ? " active" : ""}" id="themeAuto" type="button">حسب الجهاز</button>
+    </div>
+  </div>
+
   <div class="section-title"><h2>المزامنة بين الأجهزة</h2></div>
   <div class="card form-card" id="crossSyncCard">
     <p class="due">نفس كود العيلة والـPIN على أي جهاز = نفس البيانات. أي تعديل وانت أوفلاين بيتسجل هنا وبيتزامن أول ما النت يرجع؛ ولو جهازين عدّلوا نفس الحاجة، الأحدث بيكسب والتاني بياخد نسخة السيرفر.</p>
@@ -3581,6 +3591,17 @@ function navTabForRoute(route, obligation) {
   return ROUTE_TAB[route] || null;
 }
 
+// الوضع الغامق (0031): بيقرا الإعداد ويحطه على <html>.
+function applyTheme() {
+  const t = (Store.settings() && Store.settings().theme) || "light";
+  let dark = t === "dark";
+  if (t === "auto" && typeof window !== "undefined" && window.matchMedia) {
+    try { dark = window.matchMedia("(prefers-color-scheme: dark)").matches; } catch (e) {}
+  }
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  return dark;
+}
+
 // شارة التنبيهات على تبويب الفواتير (0028) — بتتحسب مع كل تنقل.
 function updateNavBadges() {
   const n = Store.alertsBadgeCount(new Date());
@@ -3591,6 +3612,7 @@ function updateNavBadges() {
 }
 
 function showScreen(route) {
+  applyTheme();
   // وضع التعديل في المستحقات/الموسمي بيتقفل لما تسيب الشاشة
   if (route !== "receivables") editRecId = null;
   if (route !== "add") { editExpId = null; deleteExpId = null; }
@@ -4481,6 +4503,10 @@ function bindScreenEvents(route) {
   }
 
   if (route === "settings") {
+    [["light", "#themeLight", "رجعنا للوضع الفاتح"], ["dark", "#themeDark", "الوضع الغامق اتفعّل"], ["auto", "#themeAuto", "الشكل بقى بيتبع الجهاز"]].forEach(([mode, sel, msg]) => {
+      const btn = $(sel);
+      if (btn) btn.addEventListener("click", () => { Store.setTheme(mode); applyTheme(); toast(msg); showScreen("settings"); });
+    });
     const saveProfile = $("#saveProfileBtn");
     if (saveProfile) saveProfile.addEventListener("click", () => {
       const sal = Math.max(0, parseInt($("#setSalary").value, 10) || 0);

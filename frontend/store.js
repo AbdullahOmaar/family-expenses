@@ -2796,6 +2796,13 @@ const Store = {
   // ---------- الإعدادات + التأهيل (P2-12) ----------
   settings() { return this.state.settings || JSON.parse(JSON.stringify(SEED.settings)); },
 
+  // الشكل: فاتح / غامق / حسب الجهاز (0031)
+  setTheme(t) {
+    const v = t === "dark" || t === "auto" ? t : "light";
+    this.updateSettings({ theme: v });
+    return v;
+  },
+
   updateSettings(patch) {
     if (!this.state.settings) this.state.settings = JSON.parse(JSON.stringify(SEED.settings));
     const s = this.state.settings;
@@ -2814,6 +2821,7 @@ const Store = {
       if (v >= 1 && v <= 31) s.payday = v;
     }
     if (patch.onboarded !== undefined) s.onboarded = !!patch.onboarded;
+    if (patch.theme !== undefined && ["light", "dark", "auto"].includes(patch.theme)) s.theme = patch.theme;
     if (patch.whatsappNumber !== undefined) s.whatsappNumber = String(patch.whatsappNumber).trim();
     if (patch.whatsappGroup !== undefined) s.whatsappGroup = String(patch.whatsappGroup).trim();
     this.save();
