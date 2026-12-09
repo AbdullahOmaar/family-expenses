@@ -10,6 +10,27 @@ const STORE_KEY = "idea07-v1";
 // مفتاح منفصل لنسخة الدخول التجريبي — بيانات المستخدم (idea07-v1) لا تُمس أبداً أثناء التجريبي.
 const DEMO_KEY = "idea07-v1-demo";
 
+// ---------- مصفوفة الصلاحيات (0035): مين يعدّل إيه ----------
+// أربع مناطق بس: فواتير / ميزانيات / أهداف / إعدادات.
+// الرؤية (مين يشوف إيه) حاجة تانية — مكانها «أدوار العائلة».
+const PERM_AREAS = [
+  { id: "bills", label: "فواتير" },
+  { id: "budgets", label: "ميزانيات" },
+  { id: "goals", label: "أهداف" },
+  { id: "settings", label: "إعدادات" },
+];
+const PERM_ROLES = ["father", "mother", "kids"];
+const PERM_DEFAULTS = {
+  father: { bills: true, budgets: true, goals: true, settings: true },
+  mother: { bills: true, budgets: false, goals: true, settings: false },
+  kids: { bills: false, budgets: false, goals: false, settings: false },
+};
+function defaultPermissions() {
+  const out = {};
+  PERM_ROLES.forEach((r) => { out[r] = Object.assign({}, PERM_DEFAULTS[r]); });
+  return out;
+}
+
 const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 const AR_MONTH_IDX = { "يناير": 0, "فبراير": 1, "مارس": 2, "أبريل": 3, "مايو": 4, "يونيو": 5, "يوليو": 6, "أغسطس": 7, "سبتمبر": 8, "أكتوبر": 9, "نوفمبر": 10, "ديسمبر": 11 };
 
@@ -51,6 +72,13 @@ function parseDue(str, year) {
   if (!m) return null;
   const y = year || new Date().getFullYear();
   return new Date(y, AR_MONTH_IDX[m[2]], parseInt(m[1], 10));
+}
+
+// إضافة شهور مع تثبيت اليوم على آخر يوم في الشهر لو الشهر أقصر.
+function addMonthsClamped(d, n) {
+  const target = new Date(d.getFullYear(), d.getMonth() + n, 1);
+  const last = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  return new Date(target.getFullYear(), target.getMonth(), Math.min(d.getDate(), last));
 }
 
 function fmtDay(d) {
@@ -123,8 +151,20 @@ const Store = {
             if (!this.state.currentMember || !this.memberById(this.state.currentMember)) {
               this.state.currentMember = "father";
             }
+            // مصفوفة الصلاحيات (0035): حالة قديمة بلا مصفوفة تاخد الافتراضي.
+            if (!this.state.permissions || typeof this.state.permissions !== "object") {
+              this.state.permissions = defaultPermissions();
+            }
+            // سجل التغييرات (0036): مين عدّل إيه وامتى — آخر 50 تغيير.
+            if (!Array.isArray(this.state.changeLog)) this.state.changeLog = [];
             if (!this.state.budgets || typeof this.state.budgets !== "object") {
               this.state.budgets = JSON.parse(JSON.stringify(SEED.budgets));
+            }
+            if (!this.state.sharedBudget || typeof this.state.sharedBudget !== "object") {
+              this.state.sharedBudget = JSON.parse(JSON.stringify(SEED.sharedBudget));
+            }
+            if (!this.state.sharedBudget.allocations || typeof this.state.sharedBudget.allocations !== "object") {
+              this.state.sharedBudget.allocations = {};
             }
             if (!Array.isArray(this.state.goals)) {
               this.state.goals = JSON.parse(JSON.stringify(SEED.goals));
@@ -477,6 +517,150 @@ const Store = {
     return { total, paid, remaining: total - paid };
   },
 
+  // ---------- الفواتير المتكررة: فاتورة بتتكرر وبتتسجل لوحدها في تاريخها ----------
+  recurringBills() {
+    return this.bills().filter((b) => b.cycle === "monthly" || b.cycle === "quarterly" || b.cycle === "yearly");
+  },
+
+  recurringStepMonths(bill) {
+    return bill.cycle === "yearly" ? 12 : bill.cycle === "quarterly" ? 3 : 1;
+  },
+
+  // الحدوث رقم k (k=0 أول استحقاق): نفس يوم الشهر، ومقصوص على آخر يوم لو الشهر أقصر.
+  recurringOccurrence(bill, k) {
+    const start = String(bill.startDate || "").slice(0, 10);
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(start);
+    const base = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+    const day = Math.min(31, Math.max(1, Number(bill.day) || base.getDate()));
+    const step = this.recurringStepMonths(bill);
+    const first = new Date(base.getFullYear(), base.getMonth(), 1);
+    const target = new Date(first.getFullYear(), first.getMonth() + k * step, 1);
+    const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+    return new Date(target.getFullYear(), target.getMonth(), Math.min(day, lastDay));
+  },
+
+  // أول استحقاق في/بعد تاريخ معين.
+  recurringDueOnOrAfter(bill, from) {
+    const f = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+    for (let k = 0; k < 600; k++) {
+      const d = this.recurringOccurrence(bill, k);
+      if (d >= f && !this._billSkipped(bill, d)) return d;
+    }
+    return null;
+  },
+
+  recurringNextDue(bill, today) {
+    return this.recurringDueOnOrAfter(bill, today || new Date());
+  },
+
+  recurringDaysLeft(bill, today) {
+    const t = today || new Date();
+    const d = this.recurringNextDue(bill, t);
+    if (!d) return null;
+    const a = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+    return Math.round((d - a) / 86400000);
+  },
+
+  // الفواتير اللي هتستحق خلال عدد أيام — مرتبة بالأقرب (للتنبيه قبل الاستحقاق).
+  recurringUpcoming(days, today) {
+    const n = days == null ? 3 : days;
+    return this.recurringBills()
+      .filter((b) => b.active !== false)
+      .map((b) => ({ bill: b, due: this.recurringNextDue(b, today), daysLeft: this.recurringDaysLeft(b, today) }))
+      .filter((x) => x.due && x.daysLeft != null && x.daysLeft <= n)
+      .sort((a, b2) => a.daysLeft - b2.daysLeft);
+  },
+
+  // الفواتير المتكررة المستحقة في شهر معين (year, month 0-based) — مرتبة باليوم.
+  recurringInMonth(year, month) {
+    const out = [];
+    this.recurringBills().forEach((b) => {
+      if (b.active === false) return;
+      for (let k = 0; k < 240; k++) {
+        const d = this.recurringOccurrence(b, k);
+        if (d.getFullYear() > year || (d.getFullYear() === year && d.getMonth() > month)) break;
+        if (d.getFullYear() === year && d.getMonth() === month) out.push({ bill: b, due: d, amount: Number(b.amount) || 0 });
+      }
+    });
+    return out.sort((a, b2) => a.due - b2.due);
+  },
+
+  recurringMonthTotal(year, month) {
+    return this.recurringInMonth(year, month).reduce((a, x) => a + x.amount, 0);
+  },
+
+  // بيسجل الفواتير اللي فاتت لوحده — مرة واحدة لكل فترة (lastPosted بيمنع التكرار).
+  postDueRecurring(today) {
+    const t = today || new Date();
+    const endOfToday = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+    let posted = 0;
+    this.recurringBills().forEach((b) => {
+      if (b.active === false || b.autoPost === false) return;
+      let guard = 0;
+      while (guard++ < 60) {
+        const last = String(b.lastPosted || "").slice(0, 10);
+        let from = new Date(0);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(last)) {
+          from = new Date(Number(last.slice(0, 4)), Number(last.slice(5, 7)) - 1, Number(last.slice(8, 10)) + 1);
+        }
+        const due = this.recurringDueOnOrAfter(b, from);
+        if (!due || due > endOfToday) break;
+        this.addExpense(Number(b.amount) || 0, b.category || "فواتير", isoDay(due), { walletId: b.walletId, owner: b.owner });
+        this._logBillPayment(b, isoDay(due), Number(b.amount) || 0);
+        b.lastPosted = isoDay(due);
+        posted++;
+      }
+    });
+    if (posted) this.save();
+    return posted;
+  },
+
+  // ---------- تذكيرات الفاتورة المتكررة (0034): ملاحظة + سجل دفع + تخطي شهر ----------
+  _billMonthKey(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); },
+  _billSkipped(bill, d) {
+    if (!Array.isArray(bill.skipMonths) || !bill.skipMonths.length) return false;
+    return bill.skipMonths.indexOf(this._billMonthKey(d)) !== -1;
+  },
+  _logBillPayment(b, date, amount) {
+    if (!Array.isArray(b.payments)) b.payments = [];
+    b.payments.push({ date: String(date).slice(0, 10), amount: Number(amount) || 0 });
+    if (b.payments.length > 24) b.payments = b.payments.slice(-24);
+  },
+  billPayments(id) {
+    const b = this.bills().find((x) => x.id === id);
+    if (!b || !Array.isArray(b.payments)) return [];
+    return b.payments.slice().sort((a, b2) => (a.date < b2.date ? 1 : a.date > b2.date ? -1 : 0));
+  },
+  skipBillNext(id, today) {
+    if (!this.canEdit("bills")) return null; // صلاحيات (0035)
+    const b = this.bills().find((x) => x.id === id);
+    if (!b) return null;
+    const due = this.recurringNextDue(b, today || new Date());
+    if (!due) return null;
+    const key = this._billMonthKey(due);
+    if (!Array.isArray(b.skipMonths)) b.skipMonths = [];
+    if (b.skipMonths.indexOf(key) === -1) b.skipMonths.push(key);
+    this.save();
+    return key;
+  },
+  setBillNote(id, note) {
+    return this.updateObligation(id, { note: String(note || "").trim() });
+  },
+
+  // تسجيل الاستحقاق القادم يدوياً بضغطة (من غير انتظار التاريخ).
+  postRecurringNow(id, today) {
+    if (!this.canEdit("bills")) return null; // صلاحيات (0035)
+    const b = this.bills().find((x) => x.id === id);
+    if (!b) return null;
+    const due = this.recurringNextDue(b, today || new Date());
+    if (!due) return null;
+    const e = this.addExpense(Number(b.amount) || 0, b.category || "فواتير", isoDay(due), { walletId: b.walletId, owner: b.owner });
+    this._logBillPayment(b, isoDay(due), Number(b.amount) || 0);
+    b.lastPosted = isoDay(due);
+    this.save();
+    return e;
+  },
+
   dashboardUpcoming() {
     return this.state.dashboardUpcoming
       .map((id) => this.byId(id))
@@ -505,6 +689,39 @@ const Store = {
     const due = parseDue(o.due);
     if (!due) return 0;
     return Math.max(0, daysBetween(due, today || new Date()));
+  },
+
+  // ---------- تنبيهات الاستحقاق (0028) ----------
+  // كل الالتزامات اللي فات ميعادها ولسه ما اتدفعتش — الأقدم تأخيراً الأول.
+  overdueItems(today) {
+    const t = today || new Date();
+    return this.obligations()
+      .filter((o) => this.isOverdue(o, t))
+      .sort((a, b) => this.overdueDays(b, t) - this.overdueDays(a, t));
+  },
+
+  // المستحق خلال عدد أيام (من غير المتأخر ومن غير المدفوع) — الأقرب الأول.
+  dueSoonItems(days, today) {
+    const n = days == null ? 7 : days;
+    const t = today || new Date();
+    return this.obligations()
+      .filter((o) => o.status !== "paid" && o.status !== "skipped")
+      .map((o) => ({ item: o, due: parseDue(o.due) }))
+      .filter((x) => x.due)
+      .map((x) => ({ item: x.item, due: x.due, daysLeft: daysBetween(t, x.due) }))
+      .filter((x) => x.daysLeft >= 0 && x.daysLeft <= n)
+      .sort((a, b) => a.daysLeft - b.daysLeft);
+  },
+
+  // الفواتير المتكررة المستحقة خلال نفس المدة.
+  recurringDueSoon(days, today) {
+    return this.recurringUpcoming(days == null ? 7 : days, today);
+  },
+
+  // رقم الشارة: المتأخر + المستحق خلال ٣ أيام.
+  alertsBadgeCount(today) {
+    const t = today || new Date();
+    return this.overdueItems(t).length + this.dueSoonItems(3, t).length + this.recurringDueSoon(3, t).length;
   },
 
   // ---------- التذكيرات ----------
@@ -1110,6 +1327,78 @@ const Store = {
   },
 
   // ---------- محافظ متعددة (P2-22) ----------
+  // بحث شامل محلي: بيدوّر في الالتزامات والمصاريف والمستحقات والأهداف والمحافظ
+  // وبيرجّع صفوف موحّدة (مجموعة، عنوان، تفصيل، مبلغ، رابط) لشاشة البحث.
+  globalSearch(term) {
+    const q = String(term || "").trim().toLowerCase();
+    if (!q) return [];
+    const has = (v) => String(v == null ? "" : v).toLowerCase().includes(q);
+    const out = [];
+    this.obligations().forEach((o) => {
+      const label = (typeof KIND_LABELS !== "undefined" && KIND_LABELS[o.kind]) || o.kind || "";
+      if (has(o.name) || has(label) || has(o.note) || has(o.notes)) {
+        out.push({ group: "التزامات", title: o.name, sub: label, amount: this.obligationAmount(o), href: "#/obligation/" + o.id });
+      }
+    });
+    (this.state.expenses || []).forEach((e) => {
+      if (has(e.category) || has(e.note) || String(e.amount).includes(q)) {
+        out.push({ group: "مصاريف", title: e.category, sub: e.date + (e.note ? " — " + e.note : ""), amount: e.amount, href: "#/expenses" });
+      }
+    });
+    this.receivables().forEach((r) => {
+      if (has(r.debtor) || has(r.due)) {
+        out.push({ group: "مستحقات", title: r.debtor, sub: "مستحق " + (r.due || ""), amount: r.amount, href: "#/receivables" });
+      }
+    });
+    this.goals().forEach((g) => {
+      if (has(g.name)) {
+        out.push({ group: "أهداف", title: g.name, sub: "المتجمّع " + g.saved + " من " + g.target, amount: g.target, href: "#/goals" });
+      }
+    });
+    this.wallets().forEach((wn) => {
+      if (has(wn.name)) {
+        out.push({ group: "محافظ", title: wn.name, sub: "رصيد المحفظة", amount: wn.balance, href: "#/wallets" });
+      }
+    });
+    return out.slice(0, 60);
+  },
+
+  // بحث شامل محلي: بيدوّر في الالتزامات والمصاريف والمستحقات والأهداف والمحافظ
+  // وبيرجّع صفوف موحّدة (مجموعة، عنوان، تفصيل، مبلغ، رابط) لشاشة البحث.
+  globalSearch(term) {
+    const q = String(term || "").trim().toLowerCase();
+    if (!q) return [];
+    const has = (v) => String(v == null ? "" : v).toLowerCase().includes(q);
+    const out = [];
+    this.obligations().forEach((o) => {
+      const label = (typeof KIND_LABELS !== "undefined" && KIND_LABELS[o.kind]) || o.kind || "";
+      if (has(o.name) || has(label) || has(o.note) || has(o.notes)) {
+        out.push({ group: "التزامات", title: o.name, sub: label, amount: this.obligationAmount(o), href: "#/obligation/" + o.id });
+      }
+    });
+    (this.state.expenses || []).forEach((e) => {
+      if (has(e.category) || has(e.note) || String(e.amount).includes(q)) {
+        out.push({ group: "مصاريف", title: e.category, sub: e.date + (e.note ? " — " + e.note : ""), amount: e.amount, href: "#/expenses" });
+      }
+    });
+    this.receivables().forEach((r) => {
+      if (has(r.debtor) || has(r.due)) {
+        out.push({ group: "مستحقات", title: r.debtor, sub: "مستحق " + (r.due || ""), amount: r.amount, href: "#/receivables" });
+      }
+    });
+    this.goals().forEach((g) => {
+      if (has(g.name)) {
+        out.push({ group: "أهداف", title: g.name, sub: "المتجمّع " + g.saved + " من " + g.target, amount: g.target, href: "#/goals" });
+      }
+    });
+    this.wallets().forEach((wn) => {
+      if (has(wn.name)) {
+        out.push({ group: "محافظ", title: wn.name, sub: "رصيد المحفظة", amount: wn.balance, href: "#/wallets" });
+      }
+    });
+    return out.slice(0, 60);
+  },
+
   wallets() { return this.state.wallets; },
 
   walletById(id) {
@@ -1499,6 +1788,46 @@ const Store = {
     return this.subscriptions().filter((o) => o.status !== "cancelled").reduce((s, o) => s + (o.rolledOver || 0), 0);
   },
 
+  // تاريخ التجديد الجاي: لو التاريخ المكتوب عدّى، بيتقدّم بالدورية (شهر/سنة).
+  subscriptionNextRenewal(o, today) {
+    if (!o || o.status === "cancelled") return null;
+    const t = today || new Date();
+    const cur = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+    let d = parseDue(o.due, cur.getFullYear());
+    if (!d) return null;
+    const step = o.billing === "yearly" ? 12 : 1;
+    let guard = 0;
+    while (d < cur && guard++ < 36) d = addMonthsClamped(d, step);
+    return d;
+  },
+
+  // التجديدات الجاية خلال عدد أيام، مرتبة بالأقرب — المبلغ = قيمة الخصم الفعلية.
+  subscriptionsUpcoming(days, today) {
+    const t = today || new Date();
+    const cur = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+    const limit = days || 30;
+    return this.subscriptions()
+      .filter((o) => o.status !== "cancelled")
+      .map((o) => {
+        const d = this.subscriptionNextRenewal(o, cur);
+        if (!d) return null;
+        return { obligation: o, date: d, days: Math.round((d - cur) / 86400000), charge: Math.max(0, Math.floor(o.amount || 0)) };
+      })
+      .filter((x) => x && x.days >= 0 && x.days <= limit)
+      .sort((a, b) => a.days - b.days);
+  },
+
+  subscriptionsUpcomingTotal(days, today) {
+    return this.subscriptionsUpcoming(days, today).reduce((s, x) => s + x.charge, 0);
+  },
+
+  // تكلفة السنة للاشتراكات النشطة: السنوي بقيمته، والشهري × 12.
+  subscriptionsAnnualTotal() {
+    return this.subscriptions()
+      .filter((o) => o.status !== "cancelled")
+      .reduce((s, o) => s + (o.billing === "yearly" ? Math.max(0, Math.floor(o.amount || 0)) : this.subscriptionMonthlyAmount(o) * 12), 0);
+  },
+
   // تذكير الإلغاء: قبل 3 أيام من تاريخ التجديد + في يوم التجديد نفسه (قرار 3).
   subscriptionCancelReminders(today) {
     const t = today || new Date();
@@ -1571,6 +1900,22 @@ const Store = {
         });
       }
     }
+    // الفواتير المتكررة: كل حدوث جوه الشهر بيتحسب كالتزام مستحق في يومه.
+    for (const b of this.recurringBills()) {
+      if (b.active === false) continue;
+      for (let k = 0; k < 240; k++) {
+        const d = this.recurringOccurrence(b, k);
+        if (d.getFullYear() > year || (d.getFullYear() === year && d.getMonth() > month)) break;
+        if (!inMonth(d)) continue;
+        const posted = String(b.lastPosted || "").slice(0, 10) >= isoDay(d);
+        const overdue = !posted && d < cur;
+        out.push({
+          day: d.getDate(), kind: "obligation", type: "due", recurring: true,
+          obligationId: b.id, name: b.name, amount: Number(b.amount) || 0,
+          status: posted ? "paid" : overdue ? "overdue" : "due", overdue, due: isoDay(d)
+        });
+      }
+    }
     for (const r of this.state.receivables) {
       if (r.status !== "open") continue;
       const due = parseDue(r.due, year);
@@ -1622,13 +1967,20 @@ const Store = {
       amount: Math.max(0, Math.floor(amount)),
       category: category || this.state.quickAdd.defaultCategory,
       date: date || isoDay(new Date()),
-      owner: this.state.currentMember || "father",
+      // opts.owner: يستخدمه التراجع في سجل المصاريف ليرجّع المصروف لصاحبه الأصلي.
+      owner: (opts && opts.owner) || this.state.currentMember || "father",
       walletId
     };
+    // عملة أجنبية (0033): المبلغ الأساسي بيتخزن في amount، والأصلي في amountOriginal.
+    if (opts && opts.currency) {
+      e.currency = String(opts.currency);
+      e.amountOriginal = Number(opts.amountOriginal != null ? opts.amountOriginal : amount) || 0;
+    }
     const w = this.walletById(walletId);
     if (w) w.balance -= e.amount;
     if (w) this.state.lastWalletId = walletId;
     this.state.expenses.push(e);
+    this.logChange("expenses", `مصروف ${e.category} بمبلغ ${e.amount}`);
     this.save();
     return e;
   },
@@ -1666,16 +2018,126 @@ const Store = {
     return e;
   },
 
+  // بحث وفلترة في الالتزامات (شاشة #/manage): نص حر + نوع + متأخر بس.
+  searchObligations(opts) {
+    const o = opts || {};
+    const q = String(o.q || "").trim().toLowerCase();
+    const today = o.today || new Date();
+    return this.obligations().filter((x) => {
+      if (o.kind && x.kind !== o.kind) return false;
+      if (o.overdueOnly && !this.isOverdue(x, today)) return false;
+      if (q) {
+        const hay = [x.name, x.entity, x.child, x.term, x.toWhom, x.repay, x.due, x.kind].join(" ").toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+  },
+
+  // ---------- سجل المصاريف: شهور وفلترة وإجماليات (شاشة #/expenses) ----------
+  // الشهور اللي فيها مصاريف، الأحدث الأول — "YYYY-MM".
+  expenseMonths() {
+    const seen = {};
+    (this.state.expenses || []).forEach((e) => {
+      const m = String(e.date || "").slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(m)) seen[m] = true;
+    });
+    return Object.keys(seen).sort().reverse();
+  },
+
+  // فلترة المصاريف: شهر ("" = الكل)، نص بحث، تصنيف، محفظة، وفرد.
+  // الصلاحية: غير الأب يرى مصاريفه هو بس — نفس قاعدة قائمة الأسبوع في #/add.
+  filterExpenses(opts) {
+    const o = opts || {};
+    const me = this.currentMemberObj();
+    const q = String(o.q || "").trim().toLowerCase();
+    const rows = (this.state.expenses || []).filter((e) => {
+      if (o.month && String(e.date || "").slice(0, 7) !== o.month) return false;
+      if (o.category && e.category !== o.category) return false;
+      if (o.walletId && (e.walletId || "") !== o.walletId) return false;
+      if (o.owner && (e.owner || "father") !== o.owner) return false;
+      if (!o.owner && me && me.permission !== "all" && (e.owner || "father") !== me.id) return false;
+      if (q) {
+        const w = this.walletById(e.walletId);
+        const hay = [e.category, e.date, e.amount, w ? w.name : ""].join(" ").toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+    return rows.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  },
+
+  expenseTotals(list) {
+    const rows = Array.isArray(list) ? list : [];
+    return { count: rows.length, total: rows.reduce((a, e) => a + (Number(e.amount) || 0), 0) };
+  },
+
+  // اتجاه المصاريف لآخر N شهر (الأقدم أولاً) — رسم بسيط في التقرير.
+  expenseMonthlyTrend(count, today) {
+    const n = Math.max(1, Math.floor(count || 6));
+    const t = today || new Date();
+    const out = [];
+    for (let i = n - 1; i >= 0; i--) {
+      const d = new Date(t.getFullYear(), t.getMonth() - i, 1);
+      const key = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+      const rows = this.filterExpenses({ month: key });
+      out.push({ month: key, total: rows.reduce((a, e) => a + (Number(e.amount) || 0), 0), count: rows.length });
+    }
+    return out;
+  },
+
+  // مفتاح الشهر اللي قبل شهر معيّن ("YYYY-MM") — للمقارنة في سجل المصاريف.
+  previousMonthKey(m) {
+    const parts = String(m || "").split("-");
+    const y = Number(parts[0]);
+    const mo = Number(parts[1]);
+    if (!y || !mo) return "";
+    const d = new Date(y, mo - 2, 1);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+  },
+
+  // إجمالي كل تصنيف — الأكبر أولاً.
+  expenseCategoryTotals(list) {
+    const rows = Array.isArray(list) ? list : [];
+    const map = {};
+    rows.forEach((e) => {
+      const c = e.category || "غير مصنف";
+      if (!map[c]) map[c] = { category: c, total: 0, count: 0 };
+      map[c].total += Number(e.amount) || 0;
+      map[c].count += 1;
+    });
+    return Object.keys(map).map((k) => map[k]).sort((a, b) => b.total - a.total);
+  },
+
+  // إجمالي كل فرد — الأكبر أولاً (شاشة السجل: «مين صرف أكتر»).
+  expenseOwnerTotals(list) {
+    const rows = Array.isArray(list) ? list : [];
+    const map = {};
+    rows.forEach((e) => {
+      const id = e.owner || "father";
+      if (!map[id]) {
+        const m = this.memberById(id);
+        map[id] = { id, name: m ? m.name : id, total: 0, count: 0 };
+      }
+      map[id].total += Number(e.amount) || 0;
+      map[id].count += 1;
+    });
+    return Object.keys(map).map((k) => map[k]).sort((a, b) => b.total - a.total);
+  },
+
   addObligation(data) {
+    if (!this.canEdit("bills")) return null; // صلاحيات (0035)
     // المعرف فريد دائماً (وقت + عشوائي) — بدونه تتصادم معرفات الالتزامات
     // المضافة في نفس الميلي ثانية، فيلغي/يعدّل byId الالتزام الخطأ.
     const o = Object.assign({ id: "ob-" + Date.now() + "-" + Math.floor(Math.random() * 100000), status: "due" }, data);
     this.state.obligations.push(o);
+    this.logChange("bills", `التزام جديد: ${o.name || "بلا اسم"} بمبلغ ${o.amount || 0}`);
     this.save();
     return o;
   },
 
   updateObligation(id, patch) {
+    if (!this.canEdit("bills")) return null; // صلاحيات (0035)
     const o = this.byId(id);
     if (!o) return null;
     const paidChanged = (o.kind === "installment" || o.kind === "school") && typeof patch.paid === "number" && patch.paid !== o.paid;
@@ -1690,6 +2152,7 @@ const Store = {
   },
 
   deleteObligation(id) {
+    if (!this.canEdit("bills")) return false; // صلاحيات (0035)
     const o = this.byId(id);
     // حذف/إغلاق قسط مبكراً يحرّر مبلغه الشهري (قرار 6)؛
     // والمتخطَّى/المتأخر لا يحرّر شيئاً — والقسط المكتمل
@@ -1701,6 +2164,7 @@ const Store = {
   },
 
   togglePaid(id) {
+    if (!this.canEdit("bills")) return null; // صلاحيات (0035)
     const o = this.byId(id);
     if (!o) return null;
     if (o.status === "paid") {
@@ -1802,6 +2266,105 @@ const Store = {
   setRole(role) {
     this.state.role = role;
     this.save();
+  },
+
+  // ---------- مصفوفة الصلاحيات (0035) ----------
+  permAreas() { return PERM_AREAS.map((a) => Object.assign({}, a)); },
+
+  // المصفوفة المحفوظة مدموجة على الافتراضي — أي دور أو منطقة ناقصة تاخد الافتراضي.
+  permissions() {
+    const saved = this.state.permissions && typeof this.state.permissions === "object" ? this.state.permissions : {};
+    const out = defaultPermissions();
+    PERM_ROLES.forEach((role) => {
+      const row = saved[role];
+      if (!row || typeof row !== "object") return;
+      PERM_AREAS.forEach((a) => { if (typeof row[a.id] === "boolean") out[role][a.id] = row[a.id]; });
+    });
+    // الأب دايمًا بيعدّل كل حاجة — مايقفلش الحساب الأساسي على نفسه.
+    PERM_AREAS.forEach((a) => { out.father[a.id] = true; });
+    return out;
+  },
+
+  // الدور اللي بيستخدم التطبيق دلوقتي: الحساب النشط، وإلا الدور المختار.
+  currentRole() {
+    const m = this.currentMemberObj();
+    return (m && m.role) || this.state.role || "father";
+  },
+
+  // هل الدور الحالي مسموح له يعدّل المنطقة دي؟
+  canEdit(area) {
+    const row = this.permissions()[this.currentRole()];
+    return !!(row && row[area]);
+  },
+
+  // تعديل المصفوفة من حساب الأب فقط؛ أي دور تاني للعرض فقط.
+  setPermission(role, area, can) {
+    if (this.currentRole() !== "father") return this.permissions();
+    if (PERM_ROLES.indexOf(role) === -1 || role === "father") return this.permissions();
+    if (!PERM_AREAS.some((a) => a.id === area)) return this.permissions();
+    const p = this.permissions();
+    p[role][area] = !!can;
+    this.state.permissions = p;
+    const roleLabels = { father: "الأب", mother: "الأم", kids: "الأولاد" };
+    const areaLabel = (PERM_AREAS.find((a) => a.id === area) || {}).label || area;
+    this.logChange("settings", `الصلاحيات: ${roleLabels[role] || role} — ${areaLabel}: ${can ? "تعديل" : "عرض فقط"}`);
+    this.save();
+    return p;
+  },
+
+  // أسماء الأقسام اللي الدور بيعدّلها — للنص المختصر في الشاشة.
+  editAreasFor(role) {
+    const row = this.permissions()[role] || {};
+    return PERM_AREAS.filter((a) => row[a.id]).map((a) => a.label);
+  },
+
+  // ---------- سجل التغييرات (0036): مين عدّل إيه وامتى ----------
+  changeLog() { return Array.isArray(this.state.changeLog) ? this.state.changeLog : []; },
+
+  // بيسجل تغيير باسم الحساب النشط — من غير save (كل عملية بتعمل save بعدها).
+  logChange(area, text) {
+    if (!Array.isArray(this.state.changeLog)) this.state.changeLog = [];
+    const m = this.currentMemberObj();
+    const entry = {
+      id: "chg-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+      at: new Date().toISOString(),
+      memberId: m ? m.id : null,
+      memberName: m ? m.name : "",
+      role: this.currentRole(),
+      area,
+      text: String(text || "").trim()
+    };
+    this.state.changeLog.unshift(entry);
+    if (this.state.changeLog.length > 50) this.state.changeLog = this.state.changeLog.slice(0, 50);
+    return entry;
+  },
+
+  recentChanges(n) { return this.changeLog().slice(0, Math.max(0, Math.floor(n) || 5)); },
+
+  // تصدير السجل CSV (0038) — بنفس أسلوب تصدير البيانات (BOM عشان Excel عربي).
+  changeLogCsv() {
+    const roleLabels = { father: "الأب", mother: "الأم", kids: "الأولاد" };
+    const areaLabels = { expenses: "مصروفات", bills: "فواتير", budgets: "ميزانيات", goals: "أهداف", settings: "صلاحيات" };
+    const cell = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+    const rows = [["التاريخ", "الفرد", "الدور", "القسم", "التغيير"]];
+    this.changeLog().forEach((c) => {
+      rows.push([
+        c.at ? String(c.at).slice(0, 16).replace("T", " ") : "",
+        c.memberName || "",
+        roleLabels[c.role] || c.role || "",
+        areaLabels[c.area] || c.area || "",
+        c.text || ""
+      ]);
+    });
+    return "\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+  },
+
+  // مسح السجل: بيفضل سطر واحد بيقول إن السجل اتمسح (أثر واضح).
+  clearChangeLog() {
+    this.state.changeLog = [];
+    this.logChange("settings", "تم مسح سجل التغييرات");
+    this.save();
+    return this.changeLog();
   },
 
   // رؤية الدور: ما الذي يراه كل دور؟ (تُحسب من الصلاحية — الدور يحددها افتراضياً)
@@ -1941,10 +2504,71 @@ const Store = {
   },
 
   setBudget(category, limit) {
+    if (!this.canEdit("budgets")) return null; // صلاحيات (0035)
     if (!this.state.budgets) this.state.budgets = {};
     this.state.budgets[category] = Math.max(0, Math.floor(limit) || 0);
+    this.logChange("budgets", `حد ميزانية ${category}: ${this.state.budgets[category]}`);
     this.save();
     return this.state.budgets[category];
+  },
+
+  // ---------- الميزانية المشتركة (P3-1 — وعاء واحد + نصيب كل فرد) ----------
+  sharedBudget() { return this.state.sharedBudget || { total: 0, allocations: {} }; },
+
+  sharedTotal() { return Math.max(0, Math.floor(this.sharedBudget().total) || 0); },
+
+  allocationFor(memberId) {
+    const a = this.sharedBudget().allocations || {};
+    return Math.max(0, Math.floor(a[memberId]) || 0);
+  },
+
+  sharedAllocated() {
+    const a = this.sharedBudget().allocations || {};
+    return Object.keys(a).reduce((s, k) => s + Math.max(0, Math.floor(a[k]) || 0), 0);
+  },
+
+  sharedUnallocated() { return Math.max(0, this.sharedTotal() - this.sharedAllocated()); },
+
+  setSharedTotal(n) {
+    if (!this.state.sharedBudget) this.state.sharedBudget = { total: 0, allocations: {} };
+    this.state.sharedBudget.total = Math.max(0, Math.floor(n) || 0);
+    this.save();
+    return this.state.sharedBudget.total;
+  },
+
+  // النصيب لا يتعدى المتاح: الإجمالي ناقص أنصبة الآخرين.
+  setAllocation(memberId, n) {
+    if (!this.canEdit("budgets")) return null; // صلاحيات (0035)
+    if (!this.state.sharedBudget) this.state.sharedBudget = { total: 0, allocations: {} };
+    if (!this.state.sharedBudget.allocations) this.state.sharedBudget.allocations = {};
+    const a = this.state.sharedBudget.allocations;
+    const others = Object.keys(a)
+      .filter((k) => k !== memberId)
+      .reduce((s, k) => s + Math.max(0, Math.floor(a[k]) || 0), 0);
+    const cap = Math.max(0, this.sharedTotal() - others);
+    const v = Math.min(cap, Math.max(0, Math.floor(n) || 0));
+    a[memberId] = v;
+    this.save();
+    return v;
+  },
+
+  // صف لكل فرد: نصيبه، مصروفه الشهر، المتبقي، الحالة (ok/near/over/none).
+  sharedRows(today) {
+    const warn = this.settings().budgetWarnPct || 80;
+    return this.state.members.map((m) => {
+      const share = this.allocationFor(m.id);
+      const spent = this.memberExpenses(m.id, today).reduce((x, e) => x + e.amount, 0);
+      const pct = share ? Math.round((spent / share) * 100) : 0;
+      const state = !share ? "none" : pct >= 100 ? "over" : pct >= warn ? "near" : "ok";
+      return { member: m, share, spent, remaining: share - spent, pct, state };
+    });
+  },
+
+  sharedSummary(today) {
+    const rows = this.sharedRows(today);
+    const spent = rows.reduce((x, r) => x + r.spent, 0);
+    const allocated = this.sharedAllocated();
+    return { total: this.sharedTotal(), allocated, unallocated: this.sharedUnallocated(), spent, remaining: allocated - spent, rows };
   },
 
   // ---------- أهداف ادخار (P2-10 — تخصيص محلي فقط) ----------
@@ -1961,6 +2585,7 @@ const Store = {
   },
 
   addGoal(data) {
+    if (!this.canEdit("goals")) return null; // صلاحيات (0035)
     const g = {
       id: "goal-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8),
       name: (data.name || "هدف جديد").trim(),
@@ -1970,11 +2595,13 @@ const Store = {
       note: (data.note || "").trim()
     };
     this.state.goals.push(g);
+    this.logChange("goals", `هدف جديد: ${g.name} بمبلغ ${g.target}`);
     this.save();
     return g;
   },
 
   updateGoal(id, patch) {
+    if (!this.canEdit("goals")) return null; // صلاحيات (0035)
     const g = this.goalById(id);
     if (!g) return null;
     if (patch.name !== undefined) g.name = String(patch.name).trim() || g.name;
@@ -1987,6 +2614,7 @@ const Store = {
   },
 
   deleteGoal(id) {
+    if (!this.canEdit("goals")) return false; // صلاحيات (0035)
     const before = this.goals().length;
     this.state.goals = this.goals().filter((g) => g.id !== id);
     this.save();
@@ -1995,6 +2623,7 @@ const Store = {
 
   // إضافة مبلغ للهدف (تخصيص فقط — لا تخصم من المتاح ولا تحوّل فلوس فعلياً).
   addToGoal(id, amount) {
+    if (!this.canEdit("goals")) return null; // صلاحيات (0035)
     const g = this.goalById(id);
     if (!g) return null;
     const v = Math.max(0, Math.floor(amount) || 0);
@@ -2026,6 +2655,22 @@ const Store = {
   },
 
   goldTotal() { return this.goldItems().reduce((a, g) => a + this.goldItemValue(g), 0); },
+
+  // ---------- ملخص المدخرات (P3-3): ذهب + محافظ + أهداف ادخار ----------
+  savingsSummary() {
+    const gold = this.goldTotal();
+    const wallets = (this.state.wallets || []).reduce((a, w) => a + Math.max(0, Math.floor(w.balance || 0)), 0);
+    const goals = this.goals().reduce((a, g) => a + Math.max(0, Math.floor(g.saved || 0)), 0);
+    const total = gold + wallets + goals;
+    const target = Math.max(0, Math.floor((this.state.savingsTarget || 0)) || 0);
+    return { gold, wallets, goals, total, target, pct: target ? Math.round((total / target) * 100) : 0, remaining: Math.max(0, target - total) };
+  },
+
+  setSavingsTarget(n) {
+    this.state.savingsTarget = Math.max(0, Math.floor(n) || 0);
+    this.save();
+    return this.state.savingsTarget;
+  },
 
   addGoldItem(data) {
     const g = {
@@ -2217,6 +2862,102 @@ const Store = {
     return true;
   },
 
+  // ---------- مقارنة شهر بشهر + متوسط يومي (0030) ----------
+  monthCompare(mKey) {
+    const cur = this.expenseTotals(this.filterExpenses({ month: mKey }));
+    const parts = String(mKey).split("-");
+    const d = new Date(Number(parts[0]), Number(parts[1]) - 2, 1);
+    const prevKey = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+    const prev = this.expenseTotals(this.filterExpenses({ month: prevKey }));
+    const diff = cur.total - prev.total;
+    const pct = prev.total > 0 ? Math.round((diff / prev.total) * 100) : null;
+    return { key: mKey, total: cur.total, count: cur.count, prevKey, prevTotal: prev.total, prevCount: prev.count, diff, pct };
+  },
+
+  // متوسط الصرف اليومي وأعلى يوم صرف في الشهر (الشهر الحالي بيتحسب لحد النهارده).
+  monthDailyStats(mKey, today) {
+    const t = today || new Date();
+    const list = this.filterExpenses({ month: mKey });
+    const parts = String(mKey).split("-");
+    const y = Number(parts[0]), m = Number(parts[1]) - 1;
+    const lastDay = new Date(y, m + 1, 0).getDate();
+    const curKey = t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0");
+    const days = mKey === curKey ? Math.max(1, t.getDate()) : lastDay;
+    const byDay = {};
+    list.forEach((e) => { byDay[e.date] = (byDay[e.date] || 0) + (Number(e.amount) || 0); });
+    let topDay = null, topTotal = 0;
+    Object.keys(byDay).forEach((k) => { if (byDay[k] > topTotal) { topTotal = byDay[k]; topDay = k; } });
+    const total = list.reduce((a, e) => a + (Number(e.amount) || 0), 0);
+    return { days, total, avg: total / days, topDay, topTotal };
+  },
+
+  // ---------- دمج نسخة احتياطية بدون تكرار (0029) ----------
+  _sigExpense(e) { return [e.date || "", e.amount || 0, e.category || "", e.owner || "", e.walletId || ""].join("|"); },
+  _sigObligation(o) { return [o.name || "", o.amount || 0, o.due || "", o.kind || "", o.cycle || ""].join("|"); },
+  _sigGoal(g) { return [g.name || "", g.target || 0, g.due || ""].join("|"); },
+  _sigWallet(w) { return [w.name || "", w.kind || ""].join("|"); },
+
+  // معاينة الدمج: كام صف جديد وكام مكرر — من غير أي تعديل على البيانات.
+  previewMerge(json) {
+    let parsed;
+    try { parsed = JSON.parse(json); } catch (e) { return null; }
+    const d = parsed && parsed.data ? parsed.data : parsed;
+    if (!d || typeof d !== "object" || !Array.isArray(d.expenses) || !Array.isArray(d.obligations)) return null;
+    const out = {};
+    const plan = (key, sig) => {
+      const mine = Array.isArray(this.state[key]) ? this.state[key] : [];
+      const ids = new Set(mine.map((x) => x && x.id).filter(Boolean));
+      const sigs = new Set(mine.map((x) => sig(x || {})));
+      const incoming = Array.isArray(d[key]) ? d[key] : [];
+      const items = [];
+      let dup = 0;
+      incoming.forEach((x) => {
+        if (!x || typeof x !== "object") return;
+        const isDup = (x.id && ids.has(x.id)) || sigs.has(sig(x));
+        if (isDup) { dup++; return; }
+        items.push(x);
+        if (x.id) ids.add(x.id);
+        sigs.add(sig(x));
+      });
+      out[key] = { add: items.length, dup, items };
+    };
+    plan("expenses", (e) => this._sigExpense(e));
+    plan("obligations", (o) => this._sigObligation(o));
+    plan("goals", (g) => this._sigGoal(g));
+    plan("wallets", (w) => this._sigWallet(w));
+    return out;
+  },
+
+  // الدمج الفعلي: بيضيف الجديد بس، والموجود مش بيتلمس.
+  mergeImport(json) {
+    const p = this.previewMerge(json);
+    if (!p) return null;
+    Object.keys(p).forEach((key) => {
+      if (!Array.isArray(this.state[key])) this.state[key] = [];
+      p[key].items.forEach((x) => this.state[key].push(x));
+    });
+    this.save();
+    const added = Object.keys(p).reduce((a, k) => a + p[k].add, 0);
+    const dup = Object.keys(p).reduce((a, k) => a + p[k].dup, 0);
+    return { added, dup, detail: p };
+  },
+
+  // كل البيانات في ملف CSV واحد (يفتح في Excel) — مصاريف + التزامات + أهداف + محافظ.
+  exportAllCsv() {
+    const cell = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+    const rows = [["النوع", "الاسم/التصنيف", "المبلغ", "التاريخ", "الحالة", "تفاصيل"]];
+    (this.state.expenses || []).forEach((e) => {
+      const w = this.walletById(e.walletId);
+      rows.push(["مصروف", e.category || "", e.amount || 0, e.date || "", "", w ? w.name : ""]);
+    });
+    (this.state.obligations || []).forEach((o) => {
+      rows.push(["التزام", o.name || "", this.obligationAmount(o), o.due || "", o.status === "paid" ? "مدفوع" : o.status === "skipped" ? "متخطى" : "متبقي", o.cycle ? "متكررة " + o.cycle : ""]);
+    });
+    this.goals().forEach((g) => rows.push(["هدف", g.name || "", g.target || 0, g.due || "", "", "مدخر " + (g.saved || 0)]));
+    this.wallets().forEach((w) => rows.push(["محفظة", w.name || "", w.balance || 0, "", "", w.kind || ""]));
+    return "\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\n");
+  },
+
   markBackup() {
     if (!this.state.security) this.state.security = { pinHash: null, pinFailures: 0, pinLockedUntil: 0, lastBackupAt: null };
     this.state.security.lastBackupAt = new Date().toISOString();
@@ -2234,6 +2975,36 @@ const Store = {
 
   // ---------- الإعدادات + التأهيل (P2-12) ----------
   settings() { return this.state.settings || JSON.parse(JSON.stringify(SEED.settings)); },
+
+  // أسعار صرف ثابتة يدوية (0033) — بلا API وبلا إنترنت.
+  rates() { const s = this.settings(); return Object.assign({}, s.rates || {}); },
+  setRate(code, value) {
+    const v = Math.round((Number(value) || 0) * 1000) / 1000;
+    const rates = Object.assign({}, this.rates());
+    if (v > 0) rates[code] = v; else delete rates[code];
+    this.updateSettings({ rates });
+    return this.rates();
+  },
+  // بيحوّل مبلغ بعملة أجنبية للعملة الأساسية بسعر يدوي — لو السعر مش متسجل بيرجع null.
+  convertToBase(amount, code) {
+    const r = this.rates()[code];
+    if (!r) return null;
+    return Math.round((Number(amount) || 0) * r * 100) / 100;
+  },
+
+  // كثافة العرض: مريح / مضغوط (0032)
+  setDensity(d) {
+    const v = d === "compact" ? "compact" : "cozy";
+    this.updateSettings({ density: v });
+    return v;
+  },
+
+  // الشكل: فاتح / غامق / حسب الجهاز (0031)
+  setTheme(t) {
+    const v = t === "dark" || t === "auto" ? t : "light";
+    this.updateSettings({ theme: v });
+    return v;
+  },
 
   updateSettings(patch) {
     if (!this.state.settings) this.state.settings = JSON.parse(JSON.stringify(SEED.settings));
@@ -2253,6 +3024,16 @@ const Store = {
       if (v >= 1 && v <= 31) s.payday = v;
     }
     if (patch.onboarded !== undefined) s.onboarded = !!patch.onboarded;
+    if (patch.theme !== undefined && ["light", "dark", "auto"].includes(patch.theme)) s.theme = patch.theme;
+    if (patch.density !== undefined && ["cozy", "compact"].includes(patch.density)) s.density = patch.density;
+    if (patch.rates !== undefined && patch.rates && typeof patch.rates === "object") {
+      const clean = {};
+      ["USD", "SAR", "AED"].forEach((c) => {
+        const v = Number(patch.rates[c]);
+        if (isFinite(v) && v > 0 && v < 100000) clean[c] = Math.round(v * 1000) / 1000;
+      });
+      s.rates = clean;
+    }
     if (patch.whatsappNumber !== undefined) s.whatsappNumber = String(patch.whatsappNumber).trim();
     if (patch.whatsappGroup !== undefined) s.whatsappGroup = String(patch.whatsappGroup).trim();
     this.save();

@@ -1,0 +1,40 @@
+<!doctype html><meta charset="utf-8">
+<script src="frontend/data.js"></script>
+<script>
+  var st = JSON.parse(JSON.stringify(SEED));
+  st.settings = Object.assign({}, st.settings, { onboarded: true });
+  var th = (location.search.match(/[?&]t=([^&]*)/) || [])[1];
+  if (th) st.settings.theme = decodeURIComponent(th);
+  var dn = (location.search.match(/[?&]d=([^&]*)/) || [])[1];
+  if (dn) st.settings.density = decodeURIComponent(dn);
+  var rt = (location.search.match(/[?&]rt=([^&]*)/) || [])[1];
+  if (rt) { st.settings.rates = {}; decodeURIComponent(rt).split(',').forEach(function (kv) { var a = kv.split(':'); if (a[0] && Number(a[1]) > 0) st.settings.rates[a[0]] = Number(a[1]); }); }
+  st.obligations = (st.obligations || []).concat([
+    { id: "rec-net", kind: "bill", name: "النت", amount: 350, category: "فواتير", cycle: "monthly", day: 11, startDate: "2026-11-11", autoPost: true, active: true, status: "due", icon: "bolt", lastPosted: "2026-11-11", note: "بتتخصم من حساب الأب", payments: [{ date: "2026-10-11", amount: 350 }, { date: "2026-11-11", amount: 350 }] },
+    { id: "rec-elec", kind: "bill", name: "كهربا البيت", amount: 420, category: "فواتير", cycle: "monthly", day: 5, startDate: "2026-11-05", autoPost: true, active: true, status: "due", icon: "bolt", lastPosted: "2026-11-05" },
+    { id: "rec-ins", kind: "bill", name: "تأمين العربية", amount: 2400, category: "فواتير", cycle: "yearly", day: 15, startDate: "2026-03-15", autoPost: true, active: true, status: "due", icon: "bolt", lastPosted: "2026-03-15" },
+    { id: "rec-tax", kind: "bill", name: "ضريبة الربع", amount: 900, category: "فواتير", cycle: "quarterly", day: 20, startDate: "2026-09-20", autoPost: true, active: true, status: "due", icon: "bolt", lastPosted: "2026-09-20" }
+  ]);
+  st.expenses = (st.expenses || []).concat([
+    { id: "se1", amount: 1200, category: "أكل وشرب", date: "2026-12-02", owner: "father", walletId: "wallet-cash" },
+    { id: "se2", amount: 450, category: "مواصلات", date: "2026-12-03", owner: "father", walletId: "wallet-cash" },
+    { id: "se3", amount: 800, category: "بيت", date: "2026-12-05", owner: "mother", walletId: "wallet-cash" },
+    { id: "se4", amount: 600, category: "مدارس", date: "2026-12-06", owner: "father", walletId: "wallet-cash" },
+    { id: "se5", amount: 350, category: "أكل وشرب", date: "2026-11-14", owner: "father", walletId: "wallet-cash" },
+    { id: "se6", amount: 500, category: "ترفيه", date: "2026-10-09", owner: "father", walletId: "wallet-cash" }
+  ]);
+  var mb = (location.search.match(/[?&]m=([^&]*)/) || [])[1];
+  if (mb) { mb = decodeURIComponent(mb); if ((st.members || []).some(function (x) { return x.id === mb; })) { st.currentMember = mb; var mm = st.members.filter(function (x) { return x.id === mb; })[0]; if (mm) st.role = mm.role; } }
+  var lg = (location.search.match(/[?&]log=([^&]*)/) || [])[1];
+  if (lg) {
+    st.changeLog = [
+      { id: "chg-c", at: new Date(Date.now() - 3 * 60000).toISOString(), memberId: "father", memberName: "أبو كريم", role: "father", area: "bills", text: "التزام جديد: تأمين العربية بمبلغ 2400" },
+      { id: "chg-b", at: new Date(Date.now() - 95 * 60000).toISOString(), memberId: "mother", memberName: "أم كريم", role: "mother", area: "budgets", text: "حد ميزانية أكل وشرب: 4000" },
+      { id: "chg-a", at: new Date(Date.now() - 26 * 3600000).toISOString(), memberId: "father", memberName: "أبو كريم", role: "father", area: "settings", text: "الصلاحيات: الأم — ميزانيات: تعديل" }
+    ];
+  }
+  localStorage["idea07-v1"] = JSON.stringify(st);
+  var r = (location.search.match(/[?&]r=([^&]*)/) || [])[1] || "%2Fbills";
+  var pg = (location.search.match(/[?&]p=([^&]*)/) || [])[1] || "index.html";
+  location.replace(decodeURIComponent(pg) + "#" + decodeURIComponent(r));
+</script>

@@ -215,7 +215,8 @@ OBLIGATION_STATUSES = ("active", "paid", "skipped", "paused")
 # perm: father (الأب فقط — كما في نهايات الخطوات 2–4) | member (أي عضو —
 # expenses: المالك هو الحساب النشط) | kids-own (الأولاد — طلباتهم فقط).
 SYNC_TABLES = {
-    "family_settings": {"pk": "family_id", "cols": {"family_id", "salary", "reserved", "weekly_base", "current_month", "greeting", "currency", "language", "budget_warn_pct", "reminder_days", "payday", "onboarded", "whatsapp_number", "whatsapp_group", "kids_envelope_weekly", "last_wallet_id", "pin_hash", "pin_failures", "pin_locked_until"}, "json": {"reminder_days"}, "perm": "father"},
+    "family_settings": {"pk": "family_id", "cols": {"family_id", "salary", "reserved", "weekly_base", "current_month", "greeting", "currency", "language", "budget_warn_pct", "reminder_days", "payday", "onboarded", "whatsapp_number", "whatsapp_group", "kids_envelope_weekly", "last_wallet_id", "permissions", "pin_hash", "pin_failures", "pin_locked_until"}, "json": {"reminder_days", "permissions"}, "perm": "father"},
+    "change_log": {"pk": "id", "cols": {"id", "family_id", "at", "member_id", "member_name", "role", "area", "text"}, "json": set(), "perm": "father"},
     "users": {"pk": "id", "cols": {"id", "family_id", "name", "role", "permissions", "income", "allowance_weekly", "note", "pin_hash", "created_at"}, "json": {"permissions"}, "perm": "father"},
     "obligations": {"pk": "id", "cols": {"id", "family_id", "user_id", "type", "title", "amount", "entity", "due_date", "due_day", "frequency", "start_date", "end_date", "paid_count", "total_count", "progress", "status", "auto_renew", "cycle_month", "rolled_over", "private", "interest_rate", "icon", "details", "created_at"}, "json": {"details"}, "perm": "father"},
     "expenses": {"pk": "id", "cols": {"id", "family_id", "user_id", "wallet_id", "category", "amount", "date", "source", "receipt_text", "created_at"}, "json": set(), "perm": "member"},
@@ -4814,7 +4815,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- النسخ الاحتياطي (P2-5 الخطوة 7) ----------
     # النهايتان الوحيدتان المتبقيتان من العقد: POST /backup/export و POST /backup/restore.
-    # التصدير لقطة كاملة لجداول SYNC_TABLES الـ24 لعائلة الجلسة (نفس تعريف
+    # التصدير لقطة كاملة لجداول SYNC_TABLES الـ25 لعائلة الجلسة (نفس تعريف
     # المزامنة — أعمدة JSON مفكوكة)، مع بصمة sha256 وحجم في جدول backups.
     # الاسترجاع يستبدل بيانات العائلة داخل معاملة واحدة: حذف الأبناء أولاً
     # (عكس ترتيب الجداول) ثم الإدراج، بلا مساس بجدول families نفسه.
