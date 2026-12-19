@@ -1,0 +1,14 @@
+# إعادة تركيب للاستخدام عند إعادة النشر — مش ملف الإعداد الأصلي.
+# المؤكد من النسخة المنشورة: name و main وربط D1 (binding + database_id).
+# اللي لازم يتحدد قبل أول deploy: database_name و compatibility_date.
+
+name = "family-expenses-sync"
+main = "index.js"
+
+# النسخة الحية مش مضبوط عليها compatibility_date ولا compatibility_flags.
+# compatibility_date = "YYYY-MM-DD"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "REPLACE_WITH_D1_DATABASE_NAME"
+database_id = "0e562230-3a4d-42a3-9412-dd4b2ead5944"
