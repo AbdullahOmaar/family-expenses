@@ -59,12 +59,43 @@ const icon = (name, cls = "") =>
 
 /* ---------- تنبيه صغير (Toast) ---------- */
 let toastTimer = null;
-function toast(msg) {
+// toast(msg) زي ما هو، وtoast(msg, action) بيضيف زر إجراء واحد جوه الشريط
+// (مستخدم في «رجّع» بعد حذف مصروف). زر الإجراء بيمسك اللمس لوحده لأن
+// #toast عليه pointer-events: none.
+function toast(msg, action) {
   const el = $("#toast");
-  el.textContent = msg;
+  const hasAction = !!(action && action.label && typeof action.onClick === "function");
+  el.innerHTML = "";
+  const txt = document.createElement("span");
+  txt.textContent = msg;
+  el.appendChild(txt);
+  if (hasAction) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("data-toast-action", "1");
+    btn.textContent = action.label;
+    btn.style.cssText =
+      "margin-inline-start:12px;background:transparent;color:inherit;font:inherit;font-weight:800;" +
+      "border:1px solid currentColor;border-radius:999px;padding:4px 14px;cursor:pointer;";
+    btn.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      el.classList.remove("show");
+      el.style.pointerEvents = "";
+      clearTimeout(toastTimer);
+      action.onClick();
+    });
+    el.appendChild(btn);
+    el.style.pointerEvents = "auto";
+  } else {
+    el.style.pointerEvents = "";
+  }
   el.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+  toastTimer = setTimeout(() => {
+    el.classList.remove("show");
+    el.style.pointerEvents = "";
+  }, hasAction ? 6000 : 3200);
 }
 
 /* ---------- شارة حالة + سطر موعد (نص صريح، لا لون وحده) ---------- */
@@ -4160,7 +4191,22 @@ function bindScreenEvents(route) {
       const gone = Store.removeExpense(id);
       deleteExpId = null;
       showScreen("add");
-      toast(gone ? `اتحذف المصروف: ${fmt(gone.amount)} ${curLabel()} — رجع للمحفظة` : "المصروف مش موجود");
+      if (!gone) { toast("المصروف مش موجود"); return; }
+      // الحذف بيرجّع المبلغ للمحفظة، و«رجّع» بيلغيه: المصروف يرجع بنفس الـid
+      // والمبلغ يتخصم تاني، وبصمة الحذف تتشال عشان المزامنة ما تمسحهوش.
+      toast(`اتحذف المصروف: ${fmt(gone.amount)} ${curLabel()}، رجع للمحفظة`, {
+        label: "رجّع",
+        onClick: () => {
+          const back = Store.restoreExpense(gone.id);
+          state.amount = 0;
+          const amtEl = $("#amountInput");
+          if (amtEl) amtEl.value = "";
+          showScreen("add");
+          toast(back
+            ? `رجعت المصروف: ${fmt(back.amount)} ${curLabel()}، اخصم من المحفظة`
+            : "مقدرتش أرجّع المصروف");
+        }
+      });
     }));
     const input = $("#amountInput");
     const weekly = () => Store.weeklyAvailable();
