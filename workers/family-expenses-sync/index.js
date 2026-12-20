@@ -39,6 +39,10 @@ var require_sync_core = __commonJS({
     })(typeof globalThis !== "undefined" ? globalThis : exports, function() {
       "use strict";
       const MAX_BATCH = 500;
+      // أي updatedAt بعيد عن وقت السيرفر أكتر من كده (قدام أو ورا) بيترفض:
+      // جهاز ساعته مقدّمة سنة كان بيكسب كل الأجهزة للأبد من غير ما حد يقدر
+      // يكتب فوقه. الرفض هنا بيمنع ده من غير ما نغيّر منطق المقارنة نفسه.
+      const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
       function cmpVersion(a, b) {
         const ta = Date.parse(a.updatedAt || 0) || 0;
         const tb = Date.parse(b.updatedAt || 0) || 0;
@@ -75,8 +79,20 @@ var require_sync_core = __commonJS({
         const list = (changes || []).slice(0, MAX_BATCH);
         const accepted = [];
         const rejected = [];
+        const nowMs = Date.now();
         for (const raw of list) {
           const change = normalize(raw, deviceId);
+          const stamp = Date.parse(change.updatedAt);
+          if (!isFinite(stamp) || Math.abs(stamp - nowMs) > MAX_CLOCK_SKEW_MS) {
+            rejected.push({
+              table: change.table,
+              id: change.id,
+              reason: "clock_skew",
+              updatedAt: change.updatedAt,
+              serverTime: new Date(nowMs).toISOString()
+            });
+            continue;
+          }
           const existing = await storage.getRow(familyId, change.table, change.id);
           if (existing && !incomingWins(change, existing)) {
             rejected.push({
