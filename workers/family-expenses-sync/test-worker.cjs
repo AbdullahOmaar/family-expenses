@@ -173,9 +173,10 @@ function fakeD1() {
   const future = Object.assign({}, change, { id: "exp-future", updatedAt: iso(-48 * 60 * 60 * 1000) });
   const pf = await call("POST", "/sync/push", { changes: [future], deviceId: "d1" }, tok);
   check("ساعة مقدّمة يومين: مرفوضة", [pf.data.accepted.length, pf.data.rejected[0].reason], [0, "clock_skew"]);
+  // جهاز فضل أوفلاين يومين: تغييراته لازم تتقبل (التطبيق محلي أولًا).
   const past = Object.assign({}, change, { id: "exp-past", updatedAt: iso(48 * 60 * 60 * 1000) });
   const pp = await call("POST", "/sync/push", { changes: [past], deviceId: "d1" }, tok);
-  check("ساعة متأخرة يومين: مرفوضة", [pp.data.accepted.length, pp.data.rejected[0].reason], [0, "clock_skew"]);
+  check("طابع قديم يومين (أوفلاين): مقبول", [pp.data.accepted.length, pp.data.rejected.length], [1, 0]);
   const near = Object.assign({}, change, { id: "exp-near", updatedAt: iso(2 * 60 * 60 * 1000) });
   const pn = await call("POST", "/sync/push", { changes: [near], deviceId: "d1" }, tok);
   check("ساعة الفرق ساعتين: مقبولة", pn.data.accepted.length, 1);

@@ -39,9 +39,9 @@ var require_sync_core = __commonJS({
     })(typeof globalThis !== "undefined" ? globalThis : exports, function() {
       "use strict";
       const MAX_BATCH = 500;
-      // أي updatedAt بعيد عن وقت السيرفر أكتر من كده (قدام أو ورا) بيترفض:
-      // جهاز ساعته مقدّمة سنة كان بيكسب كل الأجهزة للأبد من غير ما حد يقدر
-      // يكتب فوقه. الرفض هنا بيمنع ده من غير ما نغيّر منطق المقارنة نفسه.
+      // أي updatedAt متقدّم على وقت السيرفر أكتر من كده بيترفض: جهاز ساعته
+      // مقدّمة سنة كان بيكسب كل الأجهزة للأبد من غير ما حد يقدر يكتب فوقه.
+      // الطوابع القديمة مقبولة (أوفلاين) — الرفض للمستقبل بس.
       const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
       function cmpVersion(a, b) {
         const ta = Date.parse(a.updatedAt || 0) || 0;
@@ -83,7 +83,9 @@ var require_sync_core = __commonJS({
         for (const raw of list) {
           const change = normalize(raw, deviceId);
           const stamp = Date.parse(change.updatedAt);
-          if (!isFinite(stamp) || Math.abs(stamp - nowMs) > MAX_CLOCK_SKEW_MS) {
+          // المستقبل بس: جهاز فضل أوفلاين أسبوع لازم تغييراته تتقبل،
+          // واللي بنحمي منه هو ساعة مقدّمة.
+          if (!isFinite(stamp) || stamp - nowMs > MAX_CLOCK_SKEW_MS) {
             rejected.push({
               table: change.table,
               id: change.id,
