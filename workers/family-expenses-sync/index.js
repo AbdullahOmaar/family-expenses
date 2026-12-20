@@ -196,14 +196,36 @@ var require_app = __commonJS({
           if (pin.length < 4) return json(400, { error: "weak_pin", message: "\u0627\u0644\u0640PIN \u0644\u0627\u0632\u0645 \u0664 \u0623\u0631\u0642\u0627\u0645 \u0639\u0644\u0649 \u0627\u0644\u0623\u0642\u0644" });
           const codeHash = await auth.sha256hex(familyCode.toLowerCase());
           const existing = await storage.getFamilyByCode(codeHash);
+          // الدخول ماينشئش عيلة. كود غلط = رفض واضح، مش عيلة فاضية وتوكن
+          // والمستخدم يفتكر إنه دخل. الإنشاء له مسار صريح تحت (/auth/create).
+          if (!existing) {
+            return json(404, { error: "family_not_found", message: "\u0643\u0648\u062F \u0627\u0644\u0639\u064A\u0644\u0629 \u0645\u0634 \u0645\u0648\u062C\u0648\u062F \u2014 \u0631\u0627\u062C\u0639 \u0627\u0644\u0643\u0648\u062F \u0623\u0648 \u0627\u0639\u0645\u0644 \u0639\u064A\u0644\u0629 \u062C\u062F\u064A\u062F\u0629" });
+          }
           const token = auth.randomHex(32);
           const tokenHash = await auth.hashToken(token);
-          if (existing) {
-            const pinHash = await auth.hashPin(pin, existing.salt);
-            if (pinHash !== existing.pin_hash) return json(403, { error: "bad_pin", message: "\u0643\u0648\u062F \u0627\u0644\u0639\u064A\u0644\u0629 \u0623\u0648 \u0627\u0644\u0640PIN \u063A\u0644\u0637" });
-            await storage.addToken(existing.id, tokenHash, body.deviceId);
-            return json(200, { familyId: existing.id, token });
+          const pinHash = await auth.hashPin(pin, existing.salt);
+          if (pinHash !== existing.pin_hash) return json(403, { error: "bad_pin", message: "\u0643\u0648\u062F \u0627\u0644\u0639\u064A\u0644\u0629 \u0623\u0648 \u0627\u0644\u0640PIN \u063A\u0644\u0637" });
+          await storage.addToken(existing.id, tokenHash, body.deviceId);
+          return json(200, { familyId: existing.id, token });
+        }
+        // إنشاء عيلة جديدة — مسار صريح منفصل عن الدخول.
+        if (path === "/auth/create" && request.method === "POST") {
+          let body;
+          try {
+            body = await request.json();
+          } catch (e) {
+            return json(400, { error: "invalid_json" });
           }
+          const familyCode = String(body.familyCode || "").trim();
+          const pin = String(body.pin || "").trim();
+          if (familyCode.length < 4) return json(400, { error: "weak_code", message: "\u0643\u0648\u062F \u0627\u0644\u0639\u064A\u0644\u0629 \u0644\u0627\u0632\u0645 \u0664 \u062D\u0631\u0648\u0641 \u0639\u0644\u0649 \u0627\u0644\u0623\u0642\u0644" });
+          if (pin.length < 4) return json(400, { error: "weak_pin", message: "\u0627\u0644\u0640PIN \u0644\u0627\u0632\u0645 \u0664 \u0623\u0631\u0642\u0627\u0645 \u0639\u0644\u0649 \u0627\u0644\u0623\u0642\u0644" });
+          const codeHash = await auth.sha256hex(familyCode.toLowerCase());
+          if (await storage.getFamilyByCode(codeHash)) {
+            return json(409, { error: "family_exists", message: "\u0627\u0644\u0643\u0648\u062F \u062F\u0647 \u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0641\u0639\u0644 \u2014 \u0627\u062F\u062E\u0644 \u0628\u064A\u0647 \u0628\u062F\u0644 \u0645\u0627 \u062A\u0639\u0645\u0644 \u0639\u064A\u0644\u0629 \u062C\u062F\u064A\u062F\u0629" });
+          }
+          const token = auth.randomHex(32);
+          const tokenHash = await auth.hashToken(token);
           const salt = auth.randomHex(16);
           const rec = {
             id: "fam-" + auth.randomHex(8),
