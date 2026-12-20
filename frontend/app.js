@@ -390,7 +390,6 @@ function renderHome() {
   <div class="section-title"><h2>أدوات</h2></div>
   <div class="hub-grid">
     <a class="card hub-card" href="#/search"><span class="icon-tile">${icon("clipboard")}</span><div><div class="name">بحث شامل</div><div class="due">التزام أو مصروف أو محفظة — من مكان واحد</div></div></a>
-    <a class="card hub-card" href="#/search"><span class="icon-tile">${icon("clipboard")}</span><div><div class="name">بحث شامل</div><div class="due">التزام أو مصروف أو محفظة — من مكان واحد</div></div></a>
     <a class="card hub-card" href="#/manage"><span class="icon-tile">${icon("clipboard")}</span><div><div class="name">إدارة الالتزامات</div><div class="due">الأنواع السبعة — إضافة وتعديل وحذف</div></div></a>
     <a class="card hub-card" href="#/reminders"><span class="icon-tile">${icon("calendar")}</span><div><div class="name">التذكيرات</div><div class="due">7 / 3 / 1 يوم — واللي عليه الدور هذا الأسبوع</div></div></a>
     <a class="card hub-card" href="#/report"><span class="icon-tile">${icon("chart")}</span><div><div class="name">التقرير الشهري</div><div class="due">أكبر 3 بنود — من البيانات المحلية</div></div></a>

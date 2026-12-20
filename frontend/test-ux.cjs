@@ -775,7 +775,9 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     const homeTxt2 = d.getElementById("screen-home").textContent;
     check("كارت تنبيهات الاستحقاق على الرئيسية", !!d.getElementById("dueAlerts") && homeTxt2.includes("تنبيهات الاستحقاق"), "مفيش كارت");
     check("قسم «مستحق خلال ٧ أيام» ظاهر", homeTxt2.includes("مستحق خلال ٧ أيام"), "مفيش قسم");
-    check("المتأخر ظاهر باسمه ومدة التأخير", homeTxt2.includes("غاز متأخر") && homeTxt2.includes("متأخر 8 يوم"), "مش ظاهر");
+    // الفحص كان مربوط بيوم ثابت ("متأخر 8 يوم") فبيفشل بعد كده مهما كان الكود سليم.
+    // المطلوب: الاسم ظاهر + مدة تأخير بالأيام، من غير ما نثبّت الرقم.
+    check("المتأخر ظاهر باسمه ومدة التأخير", homeTxt2.includes("غاز") && /متأخر \d+ يوم/.test(homeTxt2), "مش ظاهر");
     const badgeEl = d.querySelector("[data-nav-badge]");
     check("شارة على تبويب الفواتير بالرقم", !!badgeEl && !badgeEl.hidden && badgeEl.textContent === "2", badgeEl ? badgeEl.textContent + "/" + badgeEl.hidden : "مفيش شارة");
     Store.reset();

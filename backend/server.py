@@ -214,9 +214,12 @@ OBLIGATION_STATUSES = ("active", "paid", "skipped", "paused")
 # pk: عمود المفتاح (id | family_id | karat) — وrow_id في المزامنة هو قيمته.
 # perm: father (الأب فقط — كما في نهايات الخطوات 2–4) | member (أي عضو —
 # expenses: المالك هو الحساب النشط) | kids-own (الأولاد — طلباتهم فقط).
+# أقصى عدد صفوف سجل تغييرات بنحتفظ بيها لكل عيلة (العميل بيحتفظ بـ٥٠).
+CHANGE_LOG_KEEP = 200
+
 SYNC_TABLES = {
     "family_settings": {"pk": "family_id", "cols": {"family_id", "salary", "reserved", "weekly_base", "current_month", "greeting", "currency", "language", "budget_warn_pct", "reminder_days", "payday", "onboarded", "whatsapp_number", "whatsapp_group", "kids_envelope_weekly", "last_wallet_id", "permissions", "pin_hash", "pin_failures", "pin_locked_until"}, "json": {"reminder_days", "permissions"}, "perm": "father"},
-    "change_log": {"pk": "id", "cols": {"id", "family_id", "at", "member_id", "member_name", "role", "area", "text"}, "json": set(), "perm": "father"},
+    "change_log": {"pk": "id", "cols": {"id", "family_id", "at", "member_id", "member_name", "role", "area", "text"}, "json": set(), "perm": "member"},
     "users": {"pk": "id", "cols": {"id", "family_id", "name", "role", "permissions", "income", "allowance_weekly", "note", "pin_hash", "created_at"}, "json": {"permissions"}, "perm": "father"},
     "obligations": {"pk": "id", "cols": {"id", "family_id", "user_id", "type", "title", "amount", "entity", "due_date", "due_day", "frequency", "start_date", "end_date", "paid_count", "total_count", "progress", "status", "auto_renew", "cycle_month", "rolled_over", "private", "interest_rate", "icon", "details", "created_at"}, "json": {"details"}, "perm": "father"},
     "expenses": {"pk": "id", "cols": {"id", "family_id", "user_id", "wallet_id", "category", "amount", "date", "source", "receipt_text", "created_at"}, "json": set(), "perm": "member"},
@@ -5092,6 +5095,18 @@ class Handler(BaseHTTPRequestHandler):
             f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})",
             tuple(data[c] for c in cols),
         )
+        if table == "change_log":
+            self._prune_change_log(conn, family_id)
+
+    # سجل التغييرات بيكبر بلا حد: كل تعديل بيضيف صف، وأي جهاز جديد بيسحب
+    # التاريخ كله. بنسيب آخر CHANGE_LOG_KEEP صف لكل عيلة والباقي بيتشال.
+    def _prune_change_log(self, conn, family_id):
+        conn.execute(
+            "DELETE FROM change_log WHERE family_id = ? AND id NOT IN ("
+            " SELECT id FROM change_log WHERE family_id = ? ORDER BY at DESC, id DESC LIMIT ?"
+            ")",
+            (family_id, family_id, CHANGE_LOG_KEEP),
+        )
 
     def _sync_update_row(self, conn, family_id, table, row_id, encoded):
         """تحديث الأعمدة الواردة فقط (دمج — لا مسح لما لم يرسله العميل)."""
@@ -5228,14 +5243,34 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(changes, list):
                 raise err(400, "missing_field", "changes قائمة مطلوبة")
             is_father = self.perm_of(conn, sess) == "all"
-            applied, conflicts = [], []
-            try:
-                for ch in changes:
+            applied, conflicts, rejected = [], [], []
+            for ch in changes:
+                # صف واحد مرفوض (صلاحية أو بيانات) مايوقفش الدفعة: بيرجع في
+                # rejected والباقي بيكمّل. قبل كده كان أي 403/400 بيلغي الدفعة
+                # كلها، فأول صف غير مسموح كان بيوقف مزامنة الجهاز بالكامل.
+                try:
                     self._sync_apply_change(conn, family_id, sess, device_id, ch, is_father, applied, conflicts)
-            except sqlite3.IntegrityError:
-                raise err(400, "invalid_field", "مرجع غير موجود (مفتاح خارجي) — لم يُطبَّق شيء")
+                except ApiError as e:
+                    if e.status not in (400, 403):
+                        raise
+                    rejected.append({
+                        "table": ch.get("table") if isinstance(ch, dict) else None,
+                        "id": ch.get("id") if isinstance(ch, dict) else None,
+                        "status": e.status,
+                        "code": e.code,
+                        "message": e.message,
+                    })
+                except sqlite3.IntegrityError:
+                    rejected.append({
+                        "table": ch.get("table") if isinstance(ch, dict) else None,
+                        "id": ch.get("id") if isinstance(ch, dict) else None,
+                        "status": 400,
+                        "code": "invalid_reference",
+                        "message": "مرجع غير موجود (مفتاح خارجي) — الصف ده ماتطبقش",
+                    })
             conn.commit()
-            self.send_json(200, {"applied": applied, "conflicts": conflicts, "serverTime": iso_ts_ms(now_utc())})
+            self.send_json(200, {"applied": applied, "conflicts": conflicts, "rejected": rejected,
+                                 "serverTime": iso_ts_ms(now_utc())})
         finally:
             conn.close()
 

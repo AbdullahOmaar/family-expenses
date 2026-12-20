@@ -311,6 +311,22 @@ console.log("== الصلاحيات وسجل التغييرات ==");
   check("الأحدث بيتحط الأول", c.changeLog[0].id, "chg-y");
   E.change_log.apply(c, logRows[0]);
   check("مفيش تكرار لنفس الصف", c.changeLog.filter((x) => x.id === "chg-x").length, 1);
+
+  // مسح السجل لازم يبعت حذف للسيرفر، وإلا السحب بيرجّعه تاني.
+  const storeSrc = fs.readFileSync(path.join(HERE, "store.js"), "utf8");
+  const StoreClear = new Function(seedSrc + "\n" + storeSrc + "\n; return Store;")();
+  StoreClear.load();
+  StoreClear.state.changeLog = [
+    { id: "chg-a", at: "2026-12-09T10:00:00.000Z", memberId: "father", memberName: "أبو كريم", role: "father", area: "expenses", text: "أ" },
+    { id: "chg-b", at: "2026-12-09T11:00:00.000Z", memberId: "father", memberName: "أبو كريم", role: "father", area: "goals", text: "ب" }
+  ];
+  StoreClear.state.syncDeleted = [];
+  StoreClear.clearChangeLog();
+  check("مسح السجل بيسيب سطر الأثر", StoreClear.state.changeLog.length, 1);
+  const tombs = (StoreClear.state.syncDeleted || []).filter((t) => t.table === "change_log").map((t) => t.id).sort();
+  check("مسح السجل بيبعت بصمة حذف لكل صف", tombs, ["chg-a", "chg-b"]);
+  const push = Sync.changesFrom(StoreClear.state, "2026-12-09T12:00:00.000Z").filter((x) => x.table === "change_log" && x.deleted);
+  check("البصمات بتتحول لصفوف deleted", push.map((x) => x.id).sort(), ["chg-a", "chg-b"]);
 }
 
   console.log("");

@@ -2360,7 +2360,16 @@ const Store = {
   },
 
   // مسح السجل: بيفضل سطر واحد بيقول إن السجل اتمسح (أثر واضح).
+  // كل صف بيتشال بياخد بصمة حذف في syncDeleted — من غيرها السحب بيرجّعه
+  // تاني في أول مزامنة، والسجل يفضل موجود على الأجهزة التانية للأبد.
   clearChangeLog() {
+    const removed = Array.isArray(this.state.changeLog) ? this.state.changeLog.slice() : [];
+    if (!Array.isArray(this.state.syncDeleted)) this.state.syncDeleted = [];
+    const stamp = new Date().toISOString();
+    removed.forEach((c) => {
+      if (!c || !c.id) return;
+      this.state.syncDeleted.push({ table: "change_log", id: c.id, updatedAt: stamp });
+    });
     this.state.changeLog = [];
     this.logChange("settings", "تم مسح سجل التغييرات");
     this.save();
