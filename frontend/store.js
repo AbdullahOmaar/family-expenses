@@ -130,6 +130,9 @@ const Store = {
               this.state.goals = JSON.parse(JSON.stringify(SEED.goals));
             }
             if (!Array.isArray(this.state.expenses)) this.state.expenses = [];
+            // سجل آخر الحذف: إجراء «رجّع» بياخد منه المصروف المحذوف كامل
+            // (البصمة في syncDeleted بتحمل الـid بس، مش المبلغ والتصنيف).
+            if (!Array.isArray(this.state.deletedExpenses)) this.state.deletedExpenses = [];
             // بصمات الحذف: من غيرها الصف المحذوف بيرجع في أول سحب من السيرفر
             if (!Array.isArray(this.state.syncDeleted)) this.state.syncDeleted = [];
             if (!Array.isArray(this.state.smsLog)) this.state.smsLog = [];
@@ -1662,6 +1665,39 @@ const Store = {
     this.state.expenses.splice(i, 1);
     if (!Array.isArray(this.state.syncDeleted)) this.state.syncDeleted = [];
     this.state.syncDeleted.push({ table: "expenses", id: e.id, updatedAt: new Date().toISOString() });
+    // بنحتفظ بنسخة من المصروف نفسه عشان «رجّع» يقدر يرجّعه بنفس الـid،
+    // وبنسيب آخر ٢٠ حذف بس — الحالة مش سلة مهملات.
+    if (!Array.isArray(this.state.deletedExpenses)) this.state.deletedExpenses = [];
+    this.state.deletedExpenses = this.state.deletedExpenses.filter((d) => d && d.expense && d.expense.id !== e.id);
+    this.state.deletedExpenses.push({ expense: Object.assign({}, e), deletedAt: new Date().toISOString() });
+    if (this.state.deletedExpenses.length > 20) this.state.deletedExpenses = this.state.deletedExpenses.slice(-20);
+    this.save();
+    return e;
+  },
+
+  // استرجاع مصروف واحد محذوف بإجراء «رجّع»:
+  // - بيرجّع نفس الصف بنفس الـid (مش مصروف جديد).
+  // - بيخصم المبلغ من المحفظة تاني (الحذف كان رجّعه).
+  // - بيشيل بصمة الحذف من syncDeleted — من غير كده السيرفر هيمسح الصف
+  //   تاني في أول مزامنة، والاسترجاع يضيع.
+  // - الاسترجاع المكرر أو الـid الغلط بيرجع null من غير ما يغيّر حاجة.
+  restoreExpense(id) {
+    const key = id == null ? "" : String(id);
+    if (!key) return null;
+    if (!Array.isArray(this.state.deletedExpenses)) return null;
+    if (this.state.expenses.some((x) => x.id === key)) return null; // موجود أصلاً — مفيش استرجاع مكرر
+    const i = this.state.deletedExpenses.findIndex((d) => d && d.expense && d.expense.id === key);
+    if (i < 0) return null;
+    const e = Object.assign({}, this.state.deletedExpenses[i].expense);
+    e.amount = Math.max(0, Math.floor(Number(e.amount) || 0));
+    if (!e.walletId) e.walletId = this.state.lastWalletId || "wallet-cash";
+    const w = this.walletById(e.walletId);
+    if (w) w.balance -= e.amount;
+    this.state.expenses.push(e);
+    if (Array.isArray(this.state.syncDeleted)) {
+      this.state.syncDeleted = this.state.syncDeleted.filter((t) => !(t && t.table === "expenses" && t.id === key));
+    }
+    this.state.deletedExpenses.splice(i, 1);
     this.save();
     return e;
   },
