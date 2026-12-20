@@ -1702,6 +1702,19 @@ const Store = {
     return e;
   },
 
+  // قائمة المصاريف المحذوفة القابلة للاسترجاع — الأحدث حذفاً الأول.
+  // نفس شكل السجل: { expense, deletedAt }. الواجهة بتعرضها في قسم
+  // «مصاريف محذوفة» عشان «رجّع» يبقى متاح في أي وقت، مش في شريط
+  // الحذف اللي بيختفي بعد ثواني.
+  deletedExpensesList() {
+    if (!Array.isArray(this.state.deletedExpenses)) return [];
+    return this.state.deletedExpenses
+      .filter((d) => d && d.expense && d.expense.id)
+      .slice()
+      .sort((a, b) => String(b.deletedAt || "").localeCompare(String(a.deletedAt || "")))
+      .map((d) => ({ expense: Object.assign({}, d.expense), deletedAt: d.deletedAt || null }));
+  },
+
   addObligation(data) {
     // المعرف فريد دائماً (وقت + عشوائي) — بدونه تتصادم معرفات الالتزامات
     // المضافة في نفس الميلي ثانية، فيلغي/يعدّل byId الالتزام الخطأ.
@@ -2361,4 +2374,5 @@ const Store = {
 
 // تحميل الحالة فوراً عند إدراج الملف (في المتصفح). في node تُحمَّل يدوياً.
 if (typeof window !== "undefined") Store.load();
+
 

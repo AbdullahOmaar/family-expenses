@@ -672,6 +672,21 @@ function renderAdd() {
       </div>
     </div>`;
   }).join("") : `<p class="due" style="padding:8px 4px">لسه مفيش مصاريف مسجلة هذا الأسبوع.</p>`;
+  // قسم «مصاريف محذوفة»: كل محذوف ليه «رجّع» في أي وقت — مش بس شريط
+  // الحذف اللي بيختفي بعد ٦ ثواني. نفس فلتر صلاحية قائمة الأسبوع.
+  const delRows = Store.deletedExpensesList().filter((d) => meAdd.permission === "all" || (d.expense.owner || "father") === meAdd.id);
+  const delSection = delRows.length
+    ? `<div class="card" style="margin-top:12px">
+    <div class="field-label" style="margin:0 2px 8px">مصاريف محذوفة</div>
+    ${delRows.map((d) => `<div class="list-row">
+      <span class="icon-tile">${icon("wallet")}</span>
+      <div class="grow"><div class="name">${esc(d.expense.category)}</div><div class="due">${d.expense.date}</div></div>
+      <div class="end"><div class="amount num">${fmt(d.expense.amount)}</div>
+        <button class="chip" type="button" data-exp-restore="${d.expense.id}">رجّع</button>
+      </div>
+    </div>`).join("")}
+  </div>`
+    : "";
   const chips = q.categories.map((c) =>
     `<button class="chip ${c === state.category ? "" : "ghost"}" data-cat="${c}" type="button" aria-pressed="${c === state.category}">${c}</button>`).join("");
 
@@ -726,7 +741,8 @@ function renderAdd() {
   <button class="btn" id="saveExpenseBtn" type="button" style="margin-top:16px">حفظ المصروف</button>
 
   <div class="section-title"><h2>مصاريف هذا الأسبوع</h2><span class="chip">صرفت <span class="num">${fmt(spent)}</span> ${curLabel()}</span></div>
-  <div class="card" style="padding-top:6px;padding-bottom:6px">${expRows}</div>`;
+  <div class="card" style="padding-top:6px;padding-bottom:6px">${expRows}</div>
+  ${delSection}`;
 }
 
 /* ---------- 5) إدارة الالتزامات ---------- */
@@ -4160,6 +4176,14 @@ function bindScreenEvents(route) {
   if (route === "add") {
     // تعديل/حذف مصروف من قائمة الأسبوع — المصروف كان بيتسجل ومفيش طريقة
     // تصلّحه لو اتسجل بالغلط.
+    // «رجّع» من قسم المصاريف المحذوفة — متاح في أي وقت، مش بس لحظة الحذف.
+    $$("[data-exp-restore]").forEach((b) => b.addEventListener("click", () => {
+      const back = Store.restoreExpense(b.dataset.expRestore);
+      showScreen("add");
+      toast(back
+        ? `رجعت المصروف: ${fmt(back.amount)} ${curLabel()}، اخصم من المحفظة`
+        : "مقدرتش أرجّع المصروف");
+    }));
     $$("[data-exp-edit]").forEach((b) => b.addEventListener("click", () => {
       editExpId = b.dataset.expEdit;
       deleteExpId = null;
@@ -4385,4 +4409,5 @@ if (typeof Cloud !== "undefined") {
   // لما السحب بيجيب صفوف جديدة، الشاشة اللي مفتوحة بتترسم تاني بالبيانات الجديدة.
   window.addEventListener("cloud:applied", () => showScreen(currentRoute()));
 }
+
 
