@@ -113,6 +113,19 @@ check("المحاولات المرفوضة ماغيّرتش الحالة", JSON.
 Store.restoreExpense(exp2.id);
 check("السجل بيفضى لما مفيش محذوفات", Store.deletedExpensesList().length, 0);
 
+// id رقم (مش نص): صف جاي من السيرفر ممكن يكون بـid رقم، وdataset في
+// الواجهة بيرجّع نص — الاسترجاع لازم يشتغل في الحالتين.
+Store.state.expenses.push({ id: 987654, amount: 60, category: "بيت", date: "2026-12-20", owner: "father", walletId: WALLET });
+const walletBeforeNum = Store.walletById(WALLET).balance;
+Store.removeExpense(987654);
+const backNum = Store.restoreExpense("987654");
+check("id رقم: الاسترجاع بالـid النصي بيرجّعه ويشيل البصمة", [
+  !!backNum,
+  Store.state.expenses.some((e) => String(e.id) === "987654"),
+  Store.state.syncDeleted.filter((t) => String(t.id) === "987654").length,
+  Store.walletById(WALLET).balance
+], [true, true, 0, walletBeforeNum]);
+
 // ---------- 5) الواجهة: قسم «مصاريف محذوفة» (jsdom، بيتخطى لو مش متاح) ----------
 (async () => {
   let JSDOM;

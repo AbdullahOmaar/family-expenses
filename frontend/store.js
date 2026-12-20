@@ -1668,7 +1668,7 @@ const Store = {
     // بنحتفظ بنسخة من المصروف نفسه عشان «رجّع» يقدر يرجّعه بنفس الـid،
     // وبنسيب آخر ٢٠ حذف بس — الحالة مش سلة مهملات.
     if (!Array.isArray(this.state.deletedExpenses)) this.state.deletedExpenses = [];
-    this.state.deletedExpenses = this.state.deletedExpenses.filter((d) => d && d.expense && d.expense.id !== e.id);
+    this.state.deletedExpenses = this.state.deletedExpenses.filter((d) => d && d.expense && String(d.expense.id) !== String(e.id));
     this.state.deletedExpenses.push({ expense: Object.assign({}, e), deletedAt: new Date().toISOString() });
     if (this.state.deletedExpenses.length > 20) this.state.deletedExpenses = this.state.deletedExpenses.slice(-20);
     this.save();
@@ -1681,12 +1681,14 @@ const Store = {
   // - بيشيل بصمة الحذف من syncDeleted — من غير كده السيرفر هيمسح الصف
   //   تاني في أول مزامنة، والاسترجاع يضيع.
   // - الاسترجاع المكرر أو الـid الغلط بيرجع null من غير ما يغيّر حاجة.
+  // المقارنة دايمًا بنص: الـid ممكن يكون رقم في صف جاي من السيرفر،
+  // وdataset في الواجهة بيرجّع نص — فـ=== بين رقم ونص بترجع false في صمت.
   restoreExpense(id) {
     const key = id == null ? "" : String(id);
     if (!key) return null;
     if (!Array.isArray(this.state.deletedExpenses)) return null;
-    if (this.state.expenses.some((x) => x.id === key)) return null; // موجود أصلاً — مفيش استرجاع مكرر
-    const i = this.state.deletedExpenses.findIndex((d) => d && d.expense && d.expense.id === key);
+    if (this.state.expenses.some((x) => String(x.id) === key)) return null; // موجود أصلاً — مفيش استرجاع مكرر
+    const i = this.state.deletedExpenses.findIndex((d) => d && d.expense && String(d.expense.id) === key);
     if (i < 0) return null;
     const e = Object.assign({}, this.state.deletedExpenses[i].expense);
     e.amount = Math.max(0, Math.floor(Number(e.amount) || 0));
@@ -1695,7 +1697,7 @@ const Store = {
     if (w) w.balance -= e.amount;
     this.state.expenses.push(e);
     if (Array.isArray(this.state.syncDeleted)) {
-      this.state.syncDeleted = this.state.syncDeleted.filter((t) => !(t && t.table === "expenses" && t.id === key));
+      this.state.syncDeleted = this.state.syncDeleted.filter((t) => !(t && t.table === "expenses" && String(t.id) === key));
     }
     this.state.deletedExpenses.splice(i, 1);
     this.save();
