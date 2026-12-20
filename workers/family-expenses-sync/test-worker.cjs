@@ -153,8 +153,9 @@ function fakeD1() {
   check("بلا توكن: 401", noToken.status, 401);
 
   const tok = joined.data.token;
+  const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString();
   const change = {
-    table: "expenses", id: "exp-1", updatedAt: "2026-12-20T10:00:00.000Z",
+    table: "expenses", id: "exp-1", updatedAt: iso(5 * 60 * 1000),
     deviceId: "d2", deleted: false,
     data: { amount: 120, category: "أكل وشرب" },
   };
@@ -164,9 +165,20 @@ function fakeD1() {
   const pulled = await call("GET", "/sync/pull?since=0", undefined, tok);
   check("السحب بيرجّع الصف", [pulled.status, pulled.data.rows.length, pulled.data.rows[0].id], [200, 1, "exp-1"]);
 
-  const stale = Object.assign({}, change, { updatedAt: "2026-12-20T09:00:00.000Z", data: { amount: 999 } });
+  const stale = Object.assign({}, change, { updatedAt: iso(60 * 60 * 1000), data: { amount: 999 } });
   const pushedOld = await call("POST", "/sync/push", { changes: [stale], deviceId: "d1" }, tok);
   check("نسخة أقدم مرفوضة", [pushedOld.data.accepted.length, pushedOld.data.rejected.length], [0, 1]);
+
+  console.log("== انحراف الساعة ==");
+  const future = Object.assign({}, change, { id: "exp-future", updatedAt: iso(-48 * 60 * 60 * 1000) });
+  const pf = await call("POST", "/sync/push", { changes: [future], deviceId: "d1" }, tok);
+  check("ساعة مقدّمة يومين: مرفوضة", [pf.data.accepted.length, pf.data.rejected[0].reason], [0, "clock_skew"]);
+  const past = Object.assign({}, change, { id: "exp-past", updatedAt: iso(48 * 60 * 60 * 1000) });
+  const pp = await call("POST", "/sync/push", { changes: [past], deviceId: "d1" }, tok);
+  check("ساعة متأخرة يومين: مرفوضة", [pp.data.accepted.length, pp.data.rejected[0].reason], [0, "clock_skew"]);
+  const near = Object.assign({}, change, { id: "exp-near", updatedAt: iso(2 * 60 * 60 * 1000) });
+  const pn = await call("POST", "/sync/push", { changes: [near], deviceId: "d1" }, tok);
+  check("ساعة الفرق ساعتين: مقبولة", pn.data.accepted.length, 1);
 
   fs.unlinkSync(tmp);
   console.log("\n" + PASS + " passed, " + FAIL + " failed");
