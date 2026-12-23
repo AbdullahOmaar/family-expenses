@@ -26,6 +26,10 @@ const SEED = {
   // حسابات أفراد الأسرة (P2-13 — ملفات محلية؛ بلا تسجيل دخول حقيقي حتى المزامنة).
   // الصلاحية: all (يرى الكل) / shared (المشترك فقط) / envelope (الظرف فقط).
   currentMember: "father",
+  // الميزانية المشتركة (P3-1): وعاء شهري للعائلة + نصيب كل فرد من الوعاء.
+  sharedBudget: { total: 20000, allocations: { father: 9000, mother: 6000, kids: 3000 } },
+  // هدف المدخرات الكلي (P3-3): مبلغ مستهدف للمدخرات كلها (ذهب + محافظ + أهداف).
+  savingsTarget: 80000,
   members: [
     { id: "father", name: "أبو كريم", role: "father", permission: "all", income: 25000, allowanceWeekly: 0, note: "الأب — يرى كل شيء ويدير الحسابات" },
     { id: "mother", name: "أم كريم", role: "mother", permission: "shared", income: 0, allowanceWeekly: 0, note: "الأم — ترى المشترك فقط" },

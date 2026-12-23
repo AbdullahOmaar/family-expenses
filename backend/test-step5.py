@@ -228,20 +228,25 @@ def main():
                  "data": {"id": "fridge", "no_such_column": 1}, "updatedAt": t(4)},
             ],
         })
-        check("push بعمود مجهول 400", s, 400)
-        check("push بعمود مجهول: shape", b["error"]["code"], "invalid_field")
+        # عقد جديد: الصف المرفوض بيرجع في rejected والدفعة تكمّل.
+        check("دفعة فيها صف بعمود مجهول: 200", s, 200)
+        check("الصف المرفوض رجع في rejected", b["rejected"][0]["code"], "invalid_field")
+        check("الصف السليم في نفس الدفعة اتطبق", len(b["applied"]), 1)
         after = conn.execute("SELECT COUNT(*) FROM expenses").fetchone()[0]
-        check("بلا كتابة جزئية: المصروف الصحيح لم يُدخَل", after, before)
+        check("الصف السليم اتكتب فعلًا", after, before + 1)
+        # تنظيف: نشيله تاني عشان أرقام الاختبارات اللي بعده تفضل زي ما هي.
+        conn.execute("DELETE FROM expenses WHERE id = 'exp-sync-bad'")
+        conn.commit()
         s, b = j("POST", f"{F}/sync/push", token=father, body={
             "deviceId": "device-a",
             "changes": [{"table": "nope", "id": "x", "data": {}, "updatedAt": t(4)}],
         })
-        check("push جدول مجهول 400", s, 400)
+        check("push جدول مجهول: 200 والصف مرفوض", (s, b["rejected"][0]["code"]), (200, "invalid_field"))
         s, b = j("POST", f"{F}/sync/push", token=father, body={
             "deviceId": "device-a",
             "changes": [{"table": "obligations", "id": "fridge", "data": {}, "updatedAt": "ليس تاريخاً"}],
         })
-        check("push طابع غير صالح 400", s, 400)
+        check("push طابع غير صالح: 200 والصف مرفوض", (s, b["rejected"][0]["status"]), (200, 400))
         s, b = j("POST", f"{F}/sync/push", token=father, body={"changes": []})
         check("push بلا deviceId 400", s, 400)
         s, b = j("POST", f"{F}/sync/push", token=father, body={"deviceId": "d1", "changes": {}})
@@ -257,7 +262,7 @@ def main():
                                   "category": "بيت", "amount": 10, "date": "2026-11-25", "source": "manual"},
                          "updatedAt": t(4)}],
         })
-        check("push بمحفظة مجهولة 400", s, 400)
+        check("push بمحفظة مجهولة: الصف مرفوض", (s, b["rejected"][0]["status"]), (200, 400))
         check("push بمحفظة مجهولة: لم يُدخَل",
               conn.execute("SELECT COUNT(*) FROM expenses WHERE id='exp-sync-fk'").fetchone()[0], 0)
 
@@ -288,7 +293,7 @@ def main():
             "deviceId": "device-a",
             "changes": [{"table": "family_settings", "id": "fam-1", "deleted": True, "updatedAt": t(6)}],
         })
-        check("push حذف الإعدادات 400", s, 400)
+        check("push حذف الإعدادات: الصف مرفوض", (s, b["rejected"][0]["status"]), (200, 400))
 
         # ---------- و) الصلاحيات ----------
         fridge_m = dict(conn.execute("SELECT * FROM obligations WHERE id='fridge'").fetchone())
@@ -297,7 +302,7 @@ def main():
             "deviceId": "device-m",
             "changes": [{"table": "obligations", "id": "fridge", "data": fridge_m, "updatedAt": t(7)}],
         })
-        check("push التزام من الأم 403", s, 403)
+        check("push التزام من الأم: الصف مرفوض", (s, b["rejected"][0]["status"]), (200, 403))
         check("push الأم: العنوان لم يتغير",
               conn.execute("SELECT title FROM obligations WHERE id='fridge'").fetchone()[0],
               "قسط التلاجة — جهاز أ")
@@ -320,7 +325,7 @@ def main():
                                   "date": "2026-11-25", "source": "manual"},
                          "updatedAt": t(7)}],
         })
-        check("push مصروف باسم الأب من الأم 403", s, 403)
+        check("push مصروف باسم الأب من الأم: الصف مرفوض", (s, b["rejected"][0]["status"]), (200, 403))
         # الأولاد يسجّلون مصروفاً كأي عضو (كما في POST /expenses خطوة 3 — «expense as kids 201») —
         # المالك هو الحساب النشط؛ وما يُمنع هو مصروف باسم عضو آخر.
         s, b = j("POST", f"{F}/sync/push", token=kids, body={
@@ -341,7 +346,7 @@ def main():
                                   "date": "2026-11-25", "source": "manual"},
                          "updatedAt": t(7)}],
         })
-        check("push مصروف باسم الأب من الأولاد 403", s, 403)
+        check("push مصروف باسم الأب من الأولاد: الصف مرفوض", (s, b["rejected"][0]["status"]), (200, 403))
         s, b = j("POST", f"{F}/sync/push", token=kids, body={
             "deviceId": "device-k",
             "changes": [{"table": "allowance_requests", "id": "req-sync-1",
@@ -359,7 +364,7 @@ def main():
                                   "status": "pending"},
                          "updatedAt": t(7)}],
         })
-        check("push طلب باسم الأب من الأولاد 403", s, 403)
+        check("push طلب باسم الأب من الأولاد: الصف مرفوض", (s, b["rejected"][0]["status"]), (200, 403))
         s, b = j("POST", f"{F}/sync/push", token=mother, body={
             "deviceId": "device-m",
             "changes": [{"table": "allowance_requests", "id": "req-sync-3",
@@ -368,7 +373,7 @@ def main():
                                   "status": "pending"},
                          "updatedAt": t(7)}],
         })
-        check("push طلب من الأم 403", s, 403)
+        check("push طلب من الأم: الصف مرفوض", (s, b["rejected"][0]["status"]), (200, 403))
 
         # ---------- ز) رؤية السحب حسب الصلاحية ----------
         s, b = j("POST", f"{F}/sync/pull", token=mother, body={})
@@ -464,6 +469,81 @@ def main():
         # الأم: تقريرها يستثني الدين الخاص (13,845) — كما في خطوة 4
         s, b = j("GET", f"{F}/reports/monthly?month=2026-11&asOf={ASOF}", token=mother)
         check("report الأم بعد: total", b["total"], 13845)
+
+        # ---------- سجل التغييرات (0039) ----------
+        # الأم بتسجّل مصروف، والعميل بيسجّل معاه صف في change_log. قبل كده
+        # كان السجل للأب فقط، فكان بيرجع 403 ويلغي الدفعة كلها (والمصروف يضيع).
+        s, b = j("POST", f"{F}/sync/push", token=mother, body={
+            "deviceId": "device-m-log",
+            "changes": [
+                {"table": "expenses", "id": "exp-log-mother",
+                 "data": {"id": "exp-log-mother", "family_id": "fam-1", "user_id": "mother",
+                          "wallet_id": "wallet-cash", "category": "أكل وشرب", "amount": 120,
+                          "date": "2026-11-25"},
+                 "updatedAt": t(6)},
+                {"table": "change_log", "id": "chg-mother-1",
+                 "data": {"id": "chg-mother-1", "family_id": "fam-1", "at": "2026-11-25T10:00:00Z",
+                          "member_id": "mother", "member_name": "أم كريم", "role": "mother",
+                          "area": "expenses", "text": "مصروف أكل وشرب 120"},
+                 "updatedAt": t(6)},
+            ],
+        })
+        check("الأم تدفع مصروف + سجل في نفس الدفعة: 200", s, 200)
+        check("الدفعة مفيش فيها صفوف مرفوضة", b["rejected"], [])
+        check("المصروف اتسجل", conn.execute("SELECT COUNT(*) FROM expenses WHERE id='exp-log-mother'").fetchone()[0], 1)
+        check("السجل اتسجل", conn.execute("SELECT COUNT(*) FROM change_log WHERE id='chg-mother-1'").fetchone()[0], 1)
+        s, b = j("POST", f"{F}/sync/pull", token=father, body={"since": "1970-01-01T00:00:00.000Z"})
+        check("الأب بيشوف سجل الأم في السحب",
+              any(x.get("table") == "change_log" and x.get("id") == "chg-mother-1" for x in b.get("changes", b.get("rows", []))), True)
+
+        # تزوير الهوية في السجل: الأم بتبعت صف مكتوب فيه إنه الأب.
+        # الهوية بتتاخد من الجلسة دايمًا — السجل دليل، والدليل مايتكتبش باسم حد تاني.
+        s, b = j("POST", f"{F}/sync/push", token=mother, body={
+            "deviceId": "device-m-log",
+            "changes": [
+                {"table": "change_log", "id": "chg-forged-1",
+                 "data": {"id": "chg-forged-1", "family_id": "fam-1", "at": "2026-11-25T10:00:00Z",
+                          "member_id": "father", "member_name": "الأب", "role": "father",
+                          "area": "expenses", "text": "حذف مصروف 5000 جنيه"},
+                 "updatedAt": t(7)},
+            ],
+        })
+        forged = conn.execute(
+            "SELECT member_id, member_name, role FROM change_log WHERE id='chg-forged-1'").fetchone()
+        check("السجل بياخد الهوية من الجلسة مش من العميل",
+              (forged["member_id"], forged["role"]) if forged else None, ("mother", "mother"))
+        check("اسم الكاتب من جدول الأعضاء مش من العميل",
+              forged["member_name"] if forged else None, "أم كريم")
+        # ونفس الهجوم على المصاريف لازم يترفض (المالك مش الأم)
+        s, b = j("POST", f"{F}/sync/push", token=mother, body={
+            "deviceId": "device-m-log",
+            "changes": [
+                {"table": "expenses", "id": "exp-forged-1",
+                 "data": {"id": "exp-forged-1", "family_id": "fam-1", "user_id": "father",
+                          "wallet_id": "wallet-cash", "category": "بيت", "amount": 5000,
+                          "date": "2026-11-25"},
+                 "updatedAt": t(8)},
+            ],
+        })
+        check("مصروف باسم الأب مرفوض من الأم",
+              [x.get("code") for x in b.get("rejected", [])], ["forbidden"])
+
+        # تقليم السجل: آخر CHANGE_LOG_KEEP صف بس
+        for i in range(210):
+            j("POST", f"{F}/sync/push", token=father, body={
+                "deviceId": "device-log",
+                "changes": [{"table": "change_log", "id": f"chg-bulk-{i:03d}",
+                             "data": {"id": f"chg-bulk-{i:03d}", "family_id": "fam-1",
+                                      "at": f"2026-11-25T12:{i // 60:02d}:{i % 60:02d}Z",
+                                      "member_id": "father", "member_name": "أبو كريم",
+                                      "role": "father", "area": "settings", "text": f"تغيير {i}"},
+                             "updatedAt": t(6)}],
+            })
+        rows = conn.execute("SELECT COUNT(*) FROM change_log").fetchone()[0]
+        check("السجل بيتقلّم على السيرفر (٢٠٠ لكل عيلة)", rows <= 200, True)
+        conn.execute("DELETE FROM expenses WHERE id='exp-log-mother'")
+        conn.execute("DELETE FROM change_log")
+        conn.commit()
     finally:
         proc.terminate()
         try:

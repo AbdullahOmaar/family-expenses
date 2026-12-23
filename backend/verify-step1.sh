@@ -2,7 +2,7 @@
 # ============================================================
 # P3-1 خطوة 1 — التحقق: إنشاء المخطط على قاعدة تطوير محلية (SQLite)
 # يعيد بناء dev/dev.db من الصفر: schema.sql + seed.sql — ثم يتحقق:
-#   1) كل الجداول الـ34 موجودة؛ 2) المفاتيح الخارجية معلنة (57) ومفعّلة
+#   1) كل الجداول الـ35 موجودة؛ 2) المفاتيح الخارجية معلنة (57) ومفعّلة
 #      (إدخال بمفتاح خاطئ يفشل؛ وسلسلة صحيحة تنجح)؛ 3) بلا مخالفات FK؛
 #   4) البيانات التجريبية كما هي (25,000 / 14,350 / 10,650 + المشتقات).
 #   5) محفزات المزامنة الـ72 موجودة (خطوة 5 — ملء فجوة التصميم).
@@ -29,8 +29,8 @@ sqlite3 "$DB" < "$DIR/schema.sql" || { echo "FAIL schema.sql did not apply"; exi
 { echo "PRAGMA foreign_keys = ON;"; cat "$DIR/seed.sql"; } | sqlite3 "$DB" || { echo "FAIL seed.sql did not apply"; exit 1; }
 echo "== schema applied + seed applied =="
 
-# 1) الجداول الـ34
-check "tables count = 34" "$(sql "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")" "34"
+# 1) الجداول الـ35
+check "tables count = 35" "$(sql "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")" "35"
 for t in families family_settings users incomes obligations installments obligation_renewals expenses wallets wallet_transfers budgets goals gold_holdings gold_prices gold_transactions receivables receivable_receipts gameya_rounds gameya_members gameya_payouts gameya_turn_log seasonal_plans allowance_requests notifications sms_log zakat zakat_payments debt_plans debt_plan_overrides freed_money monthly_summaries backups sync_meta sync_conflicts; do
   check "table exists: $t" "$(sql "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='$t';")" "1"
 done

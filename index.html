@@ -31,10 +31,14 @@
     <section class="screen" id="screen-report"></section>
     <!-- أدوار العائلة -->
     <section class="screen" id="screen-roles"></section>
+
+    <!-- مصفوفة الصلاحيات (0035): مين يعدّل إيه لكل دور -->
+    <section class="screen" id="screen-perms"></section>
     <!-- أفراد الأسرة -->
     <section class="screen" id="screen-members"></section>
     <!-- ميزانيات الشهر -->
     <section class="screen" id="screen-budgets"></section>
+    <section class="screen" id="screen-sharedbudget"></section>
     <!-- أهداف الادخار -->
     <section class="screen" id="screen-goals"></section>
     <!-- الذهب -->
@@ -69,6 +73,9 @@
     <section class="screen" id="screen-zakat"></section>
     <!-- خطة سداد الديون -->
     <section class="screen" id="screen-debtplan"></section>
+    <!-- سجل المصاريف -->
+    <section class="screen" id="screen-expenses"></section>
+    <section class="screen" id="screen-search"></section>
 
   </main>
 
@@ -84,6 +91,7 @@
     <button class="nav-btn" type="button" data-route="bills" aria-label="الفواتير">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg>
       <span>الفواتير</span>
+      <span class="nav-badge" data-nav-badge hidden></span>
     </button>
     <button class="nav-btn" type="button" data-route="add" aria-label="إضافة مصروف">
       <span class="plus-dot">
