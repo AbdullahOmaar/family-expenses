@@ -228,16 +228,29 @@ conn.commit(); conn.close()
   proc.stdout.on("data", (d) => (out += String(d)));
   proc.stderr.on("data", (d) => (out += String(d)));
   const base = "http://127.0.0.1:" + port;
+  // الجاهزية: مش بس إن البورت سامع. لازم الدخول نفسه يرد 200، وإلا أول
+  // اختبار بيسأل قبل ما السيرفر يبقى جاهز ويفشل بشكل عشوائي (حصل فعلًا في CI).
   let up = false;
-  for (let i = 0; i < 60 && !up; i++) {
-    await sleep(100);
+  let lastProbe = "(لسه ما اتجربش)";
+  for (let i = 0; i < 40 && !up; i++) {
+    await sleep(250);
     try {
-      const r = await fetch(base + "/health");
-      up = r.status < 500;
-    } catch (e) {}
+      const h = await fetch(base + "/health");
+      const r = await fetch(base + "/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ memberId: "father", pin: "1234" }),
+      });
+      const body = await r.text();
+      lastProbe = "health=" + h.status + " login=" + r.status + " " + body.slice(0, 120);
+      up = h.status < 500 && r.status === 200;
+    } catch (e) {
+      lastProbe = "فشل الاتصال: " + (e && e.message ? e.message : e);
+    }
   }
-  check("السيرفر اشتغل", up, true);
+  check("السيرفر جاهز (health + login)", up, true);
   if (!up) {
+    console.log("    آخر محاولة: " + lastProbe);
     proc.kill("SIGKILL");
     console.log("    " + out.slice(0, 300));
     return;
