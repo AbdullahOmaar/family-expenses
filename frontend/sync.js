@@ -740,11 +740,18 @@
     return "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + canon(v[k])).join(",") + "}";
   }
 
+  // جداول `rows()` بترجّع منها معروض مقلّم مش كل الحالة: سجل التغييرات
+  // بيظهر آخر ٥٠ صف. مقارنة لقطة بلقطة على جدول زي ده بتفهم الصف اللي خرج
+  // من النافذة على إنه اتحذف، فتبعت tombstone لصف السيرفر لسه محتفظ بيه.
+  // التقليم في الجداول دي مسؤولية السيرفر.
+  const DISPLAY_CAPPED = { change_log: true };
+
   // أي صف كان موجود في لقطة وبقى مش موجود = حذف لازم يتبعت deleted،
   // وإلا السحب بيرجّعه تاني (الحذف كان مكتوب للمصاريف بس).
   function removalsBetween(beforeState, afterState) {
     const out = [];
     Object.keys(ENTITIES).forEach((table) => {
+      if (DISPLAY_CAPPED[table]) return;
       const ent = ENTITIES[table];
       let before = [];
       let after = [];
@@ -829,6 +836,7 @@
     changesFrom,
     canon,
     removalsBetween,
+    DISPLAY_CAPPED,
     applyRows,
     connect,
     flush,
