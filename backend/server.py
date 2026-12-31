@@ -5090,9 +5090,11 @@ class Handler(BaseHTTPRequestHandler):
                         "message": "سجل التغييرات بتاع عضو تاني — ممنوع"}
             return {"allow": True}
         if table == "expenses":
-            owner = (data or {}).get("user_id") if data else None
-            if owner is None and server_row is not None:
-                owner = server_row["user_id"]
+            # الملكية من الصف الموجود في القاعدة — مش من user_id الوارد.
+            # لو الوارد اتقدّم على الصف، أي عضو يبعت تعديل على صف عضو تاني
+            # ومعاه user_id بتاعه يعدّي الفحص ويعدّل صف غيره. الصف الجديد
+            # بس هو اللي مالكه بيتقرا من البيانات (والافتراضي الحساب النشط).
+            owner = server_row["user_id"] if server_row is not None else (data or {}).get("user_id")
             if owner is not None and owner != sess["user_id"]:
                 return {"allow": False, "code": "forbidden", "message": "المصروف لصاحبه فقط"}
         elif table == "allowance_requests":
@@ -5285,9 +5287,14 @@ class Handler(BaseHTTPRequestHandler):
         else:
             if not isinstance(data, dict):
                 raise err(400, "missing_field", "data كائن مطلوب (إلا للحذف)")
-            if table == "expenses" and not data.get("user_id"):
+            if table == "expenses":
                 data = dict(data)
-                data["user_id"] = sess["user_id"]  # المالك هو الحساب النشط
+                if server_row is not None:
+                    # مالك صف موجود مايتغيّرش من المزامنة: أي user_id وارد
+                    # بيتثبت على مالك الصف في القاعدة (الإسناد وقت الإنشاء بس).
+                    data["user_id"] = server_row["user_id"]
+                elif not data.get("user_id"):
+                    data["user_id"] = sess["user_id"]  # المالك هو الحساب النشط
             # سجل التغييرات دليل، والدليل مايتكتبش باسم حد تاني: هوية الكاتب
             # بتتاخد من الجلسة دايمًا — مش من البيانات اللي الجهاز بيبعتها.
             # (من غير كده أي عضو يقدر يكتب صف باسم الأب.)
