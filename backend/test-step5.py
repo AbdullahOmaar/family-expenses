@@ -26,6 +26,9 @@ PORT = 0
 ASOF = "2026-11-25"
 os.environ.setdefault("IDEA07_TODAY", ASOF)  # تثبيت «اليوم» للسيرفر — اختبار حتمي
 BASE = datetime.now(timezone.utc)
+# الطوابع هنا ترتيبية بحتة: t(n) = BASE + n ثانية. الثواني مش الدقايق لأن
+# السيرفر بيرفض أي updatedAt أبعد من SYNC_CLOCK_SKEW_SECONDS (٥ دقايق) في
+# المستقبل — وt(6) فما فوق كانت بتقع بره السقف.
 
 
 def check(name, actual, expected):
@@ -39,7 +42,7 @@ def check(name, actual, expected):
 
 
 def t(minutes):
-    return (BASE + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return (BASE + timedelta(seconds=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def req(method, path, token=None, body=None, raw=None):

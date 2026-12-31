@@ -216,6 +216,13 @@ OBLIGATION_STATUSES = ("active", "paid", "skipped", "paused")
 # expenses: المالك هو الحساب النشط) | kids-own (الأولاد — طلباتهم فقط).
 # أقصى عدد صفوف سجل تغييرات بنحتفظ بيها لكل عيلة (العميل بيحتفظ بـ٥٠).
 CHANGE_LOG_KEEP = 200
+# تقليم سجل التغييرات بالعدد وبالعمر مع بعض: العدد لوحده بيمسح يوم كامل في
+# عيلة مشغولة، والعمر لوحده بيسيب سجل فاضي كبير.
+CHANGE_LOG_KEEP_DAYS = 7
+# سقف انحراف الساعة: updatedAt الجاي من الجهاز هو اللي بيحكم مين يكسب التعارض،
+# فساعة مقدّمة كانت بتخلّي الجهاز يغلب السيرفر ويكتب فوقه. ٥ دقايق كفاية
+# لانحراف ساعة حقيقي، وأي حاجة أبعد بترفض (مش بتقلّم بصمت).
+SYNC_CLOCK_SKEW_SECONDS = 300
 
 SYNC_TABLES = {
     "family_settings": {"pk": "family_id", "cols": {"family_id", "salary", "reserved", "weekly_base", "current_month", "greeting", "currency", "language", "budget_warn_pct", "reminder_days", "payday", "onboarded", "whatsapp_number", "whatsapp_group", "kids_envelope_weekly", "last_wallet_id", "permissions", "pin_hash", "pin_failures", "pin_locked_until"}, "json": {"reminder_days", "permissions"}, "perm": "father"},
@@ -5060,23 +5067,79 @@ class Handler(BaseHTTPRequestHandler):
             if parent is None or parent["family_id"] != family_id:
                 raise err(400, "invalid_field", f"{parent_col} غير موجود في هذه العائلة")
 
-    def _sync_check_write_perm(self, family_id, sess, is_father, table, owner_value):
-        """صلاحية الكتابة على الجدول — مطابقة لنهايات الخطوات 2–4."""
+    # ---------- قرارات الكتابة في المزامنة ----------
+    # الصلاحية الأول، والوجود بعدين: لو العكس، العضو يعرف الصف موجود ولا لأ من
+    # فرق الرد (403 مقابل 404).
+    def sync_write_decision(self, sess, is_father, table):
+        """قرار الكتابة على مستوى الجدول — قبل أي قراءة للصف."""
         perm = SYNC_TABLES[table]["perm"]
-        if perm == "father":
-            if not is_father:
-                raise err(403, "forbidden", "هذه العملية للأب فقط")
-        elif perm == "member":
-            # expenses: المالك هو الحساب النشط (كما في POST /expenses خطوة 3) — أو الأب.
-            if not is_father and owner_value is not None and owner_value != sess["user_id"]:
-                raise err(403, "forbidden", "المصروف لصاحبه فقط")
-        elif perm == "kids-own":
-            # allowance_requests: الولد يغيّر طلبه هو؛ والأب أي طلب؛ والأم لا.
-            if not is_father:
-                if sess["user_id"] != "kids":
-                    raise err(403, "forbidden", "الطلبات للأولاد أو الأب")
-                if owner_value is not None and owner_value != "kids":
-                    raise err(403, "forbidden", "الولد يغيّر طلبه هو فقط")
+        if perm == "father" and not is_father:
+            return {"allow": False, "code": "forbidden", "message": "هذه العملية للأب فقط"}
+        if perm == "kids-own" and not is_father and sess["user_id"] != "kids":
+            return {"allow": False, "code": "forbidden", "message": "الطلبات للأولاد أو الأب"}
+        return {"allow": True}
+
+    def _sync_owner_decision(self, sess, is_father, table, server_row, data, deleted):
+        """قرار الملكية — بعد ما نعرف الصف الحالي والبيانات الواردة."""
+        if is_father:
+            return {"allow": True}
+        if table == "change_log":
+            # سجل التغييرات دليل: صف عضو تاني مايتعدّلش ولا يتمسح.
+            if server_row is not None and server_row["member_id"] != sess["user_id"]:
+                return {"allow": False, "code": "forbidden",
+                        "message": "سجل التغييرات بتاع عضو تاني — ممنوع"}
+            return {"allow": True}
+        if table == "expenses":
+            # الملكية من الصف الموجود في القاعدة — مش من user_id الوارد.
+            # لو الوارد اتقدّم على الصف، أي عضو يبعت تعديل على صف عضو تاني
+            # ومعاه user_id بتاعه يعدّي الفحص ويعدّل صف غيره. الصف الجديد
+            # بس هو اللي مالكه بيتقرا من البيانات (والافتراضي الحساب النشط).
+            owner = server_row["user_id"] if server_row is not None else (data or {}).get("user_id")
+            if owner is not None and owner != sess["user_id"]:
+                return {"allow": False, "code": "forbidden", "message": "المصروف لصاحبه فقط"}
+        elif table == "allowance_requests":
+            owner = (data or {}).get("kid_user_id") if data else None
+            if owner is None and server_row is not None:
+                owner = server_row["kid_user_id"]
+            if owner is not None and owner != "kids":
+                return {"allow": False, "code": "forbidden", "message": "الولد يغيّر طلبه هو فقط"}
+        return {"allow": True}
+
+    def sync_log_attribution(self, conn, family_id, sess, data):
+        """هوية كاتب سجل التغييرات وتاريخه — من السيرفر، مش من الجهاز.
+
+        member_id/member_name/role من الجلسة، و`at` من ساعة السيرفر: تاريخ
+        العميل مايتكتبش في السجل أبداً (كان بيسمح بسجل بتاريخ ٢٠٢٠).
+        """
+        who = conn.execute(
+            "SELECT name, role FROM users WHERE id = ? AND family_id = ?",
+            (sess["user_id"], family_id),
+        ).fetchone()
+        out = dict(data)
+        out["member_id"] = sess["user_id"]
+        out["member_name"] = (who["name"] if who else None) or sess["user_id"]
+        out["role"] = (who["role"] if who else None) or "member"
+        out["at"] = ts(now_utc())
+        return out
+
+    def _sync_log_witness(self, conn, family_id, sess, table, row_id, text):
+        """شاهد على حذف صف مش موجود — عشان الحذف اليتيم مايفضلش صامت."""
+        if not table or table not in SYNC_TABLES or not row_id:
+            return
+        ch_id = new_id("chg-")
+        data = self.sync_log_attribution(conn, family_id, sess, {
+            "id": ch_id, "family_id": family_id, "area": "sync", "text": text,
+        })
+        encoded = self._sync_encode_row("change_log", data)
+        self._sync_insert_row(conn, family_id, "change_log", ch_id, encoded)
+        self._sync_meta_upsert(conn, family_id, "change_log", ch_id, now_utc(), "server", False)
+
+    def _sync_begin(self, conn):
+        """معاملة صريحة للدفعة كلها — بدل الاعتماد على الـcommit الضمني."""
+        if conn.isolation_level is not None:
+            conn.isolation_level = None  # تحكّم يدوي كامل
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
 
     def _sync_insert_row(self, conn, family_id, table, row_id, encoded):
         spec = SYNC_TABLES[table]
@@ -5101,6 +5164,13 @@ class Handler(BaseHTTPRequestHandler):
     # سجل التغييرات بيكبر بلا حد: كل تعديل بيضيف صف، وأي جهاز جديد بيسحب
     # التاريخ كله. بنسيب آخر CHANGE_LOG_KEEP صف لكل عيلة والباقي بيتشال.
     def _prune_change_log(self, conn, family_id):
+        # بالعمر: أي صف أقدم من CHANGE_LOG_KEEP_DAYS يتشال.
+        cutoff = ts(now_utc() - timedelta(days=CHANGE_LOG_KEEP_DAYS))
+        conn.execute(
+            "DELETE FROM change_log WHERE family_id = ? AND (at IS NULL OR at < ?)",
+            (family_id, cutoff),
+        )
+        # بالعدد: آخر CHANGE_LOG_KEEP صف لكل عيلة والباقي بيتشال.
         conn.execute(
             "DELETE FROM change_log WHERE family_id = ? AND id NOT IN ("
             " SELECT id FROM change_log WHERE family_id = ? ORDER BY at DESC, id DESC LIMIT ?"
@@ -5159,26 +5229,29 @@ class Handler(BaseHTTPRequestHandler):
             raise err(400, "missing_field", "id مطلوب لكل تغيير")
         row_id = row_id.strip()
         incoming_dt = parse_sync_ts(ch.get("updatedAt"))
+        if incoming_dt is None:
+            raise err(400, "missing_field", "updatedAt مطلوب لكل تغيير")
+        # ساعة مقدّمة بتغلب السيرفر وتكتب فوق أحدث منه — بترفض، مش بتقلّم.
+        if incoming_dt > now_utc() + timedelta(seconds=SYNC_CLOCK_SKEW_SECONDS):
+            raise err(400, "clock_skew", "وقت التغيير أبعد من المسموح في المستقبل")
         deleted = ch.get("deleted", False)
         if not isinstance(deleted, bool):
             raise err(400, "invalid_field", "deleted منطقي (true/false)")
         if deleted and spec["pk"] in ("family_id", "karat"):
             raise err(400, "invalid_field", "السطر الوحيد (الإعدادات/الزكاة/الأسعار) لا يُحذف بالمزامنة")
+        # ١) قرار الجدول قبل أي قراءة للصف.
+        decision = self.sync_write_decision(sess, is_father, table)
+        if not decision["allow"]:
+            raise err(403, decision["code"], decision["message"])
         server_row = self._sync_fetch_row(conn, family_id, table, row_id)
-        # الصلاحية على المالك المحسوم (الصف الحالي أولاً، ثم الوارد).
         data = ch.get("data") if not deleted else None
-        if table == "expenses":
-            owner = (data or {}).get("user_id") if data else None
-            if owner is None and server_row is not None:
-                owner = server_row["user_id"]
-            self._sync_check_write_perm(family_id, sess, is_father, table, owner)
-        elif table == "allowance_requests":
-            owner = (data or {}).get("kid_user_id") if data else None
-            if owner is None and server_row is not None:
-                owner = server_row["kid_user_id"]
-            self._sync_check_write_perm(family_id, sess, is_father, table, owner)
-        else:
-            self._sync_check_write_perm(family_id, sess, is_father, table, None)
+        # ٢) قرار الملكية: صف حد تاني مايتعدّلش ولا يتمسح.
+        decision = self._sync_owner_decision(sess, is_father, table, server_row, data, deleted)
+        if not decision["allow"]:
+            raise err(403, decision["code"], decision["message"])
+        # ٣) حذف صف مش موجود: مرفوض والشاهد بيتكتب بعد تراجع الـSAVEPOINT.
+        if deleted and server_row is None:
+            raise err(404, "not_found", "الصف مش موجود — الحذف مااتطبقش")
         # الإصدار الحالي على السيرفر (المحفز يكتبه عند كل كتابة API أو مزامنة).
         meta = conn.execute(
             "SELECT updated_at FROM sync_meta WHERE family_id = ? AND table_name = ? AND row_id = ?",
@@ -5214,21 +5287,20 @@ class Handler(BaseHTTPRequestHandler):
         else:
             if not isinstance(data, dict):
                 raise err(400, "missing_field", "data كائن مطلوب (إلا للحذف)")
-            if table == "expenses" and not data.get("user_id"):
+            if table == "expenses":
                 data = dict(data)
-                data["user_id"] = sess["user_id"]  # المالك هو الحساب النشط
+                if server_row is not None:
+                    # مالك صف موجود مايتغيّرش من المزامنة: أي user_id وارد
+                    # بيتثبت على مالك الصف في القاعدة (الإسناد وقت الإنشاء بس).
+                    data["user_id"] = server_row["user_id"]
+                elif not data.get("user_id"):
+                    data["user_id"] = sess["user_id"]  # المالك هو الحساب النشط
             # سجل التغييرات دليل، والدليل مايتكتبش باسم حد تاني: هوية الكاتب
             # بتتاخد من الجلسة دايمًا — مش من البيانات اللي الجهاز بيبعتها.
             # (من غير كده أي عضو يقدر يكتب صف باسم الأب.)
             if table == "change_log":
-                data = dict(data)
-                who = conn.execute(
-                    "SELECT name, role FROM users WHERE id = ? AND family_id = ?",
-                    (sess["user_id"], family_id),
-                ).fetchone()
-                data["member_id"] = sess["user_id"]
-                data["member_name"] = (who["name"] if who else None) or sess["user_id"]
-                data["role"] = (who["role"] if who else None) or "member"
+                # الهوية والتاريخ من السيرفر — مش من البيانات اللي الجهاز بيبعتها.
+                data = self.sync_log_attribution(conn, family_id, sess, data)
             self._sync_validate_data(conn, family_id, table, data, row_id)
             encoded = self._sync_encode_row(table, data)
             if server_row is None:
@@ -5256,23 +5328,35 @@ class Handler(BaseHTTPRequestHandler):
                 raise err(400, "missing_field", "changes قائمة مطلوبة")
             is_father = self.perm_of(conn, sess) == "all"
             applied, conflicts, rejected = [], [], []
+            # الدفعة كلها في معاملة واحدة، وكل صف في SAVEPOINT: الصف المرفوض
+            # بيرجع لوحده من غير ما يمسح اللي قبله، وأي خطأ غير متوقع بيلغي الدفعة.
+            self._sync_begin(conn)
             for ch in changes:
-                # صف واحد مرفوض (صلاحية أو بيانات) مايوقفش الدفعة: بيرجع في
-                # rejected والباقي بيكمّل. قبل كده كان أي 403/400 بيلغي الدفعة
-                # كلها، فأول صف غير مسموح كان بيوقف مزامنة الجهاز بالكامل.
+                conn.execute("SAVEPOINT push_row")
                 try:
                     self._sync_apply_change(conn, family_id, sess, device_id, ch, is_father, applied, conflicts)
+                    conn.execute("RELEASE push_row")
                 except ApiError as e:
-                    if e.status not in (400, 403):
+                    conn.execute("ROLLBACK TO push_row")
+                    conn.execute("RELEASE push_row")
+                    if e.status not in (400, 403, 404):
                         raise
+                    table = ch.get("table") if isinstance(ch, dict) else None
+                    row_id = ch.get("id") if isinstance(ch, dict) else None
+                    if e.code == "not_found":
+                        # شاهد الحذف اليتيم — بره الـSAVEPOINT اللي اترجع.
+                        self._sync_log_witness(conn, family_id, sess, table, row_id,
+                                               f"محاولة حذف صف مش موجود: {table}/{row_id}")
                     rejected.append({
-                        "table": ch.get("table") if isinstance(ch, dict) else None,
-                        "id": ch.get("id") if isinstance(ch, dict) else None,
+                        "table": table,
+                        "id": row_id,
                         "status": e.status,
                         "code": e.code,
                         "message": e.message,
                     })
                 except sqlite3.IntegrityError:
+                    conn.execute("ROLLBACK TO push_row")
+                    conn.execute("RELEASE push_row")
                     rejected.append({
                         "table": ch.get("table") if isinstance(ch, dict) else None,
                         "id": ch.get("id") if isinstance(ch, dict) else None,

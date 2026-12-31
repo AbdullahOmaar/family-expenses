@@ -759,11 +759,21 @@ JSDOM.fromFile(path.join(DIR, "..", "index.html"), {
     Store.updateSettings({ onboarded: true });
     Store.state.obligations = [];
     Store.save();
-    const alertDay = new Date(2026, 11, 9);
-    Store.addObligation({ kind: "bill", name: "غاز متأخر", amount: 95, category: "فواتير", due: "2026-12-01", status: "due" });
-    Store.addObligation({ kind: "bill", name: "كهربا قريبة", amount: 420, category: "فواتير", due: "2026-12-11", status: "due" });
-    Store.addObligation({ kind: "bill", name: "بعيدة", amount: 300, category: "فواتير", due: "2026-12-25", status: "due" });
-    Store.addObligation({ kind: "bill", name: "مدفوعة", amount: 100, category: "فواتير", due: "2026-12-02", status: "paid" });
+    // التواريخ هنا نسبية لليوم. كانت مثبّتة على ٩ ديسمبر ٢٠٢٦، وبعد ما عدّى
+    // التاريخ مابقاش فيه التزام «مستحق خلال ٧ أيام» فالقسم مايظهرش والفحص
+    // بيفشل مهما كان الكود سليم (حصل على main من ٢٥ ديسمبر). النسبية بتخلي
+    // النتيجة واحدة أي يوم يتشغّل فيه، من غير ما نضعّف أي تحقق.
+    const dayIso = (offset) => {
+      const x = new Date();
+      x.setHours(12, 0, 0, 0);
+      x.setDate(x.getDate() + offset);
+      return x.toISOString().slice(0, 10);
+    };
+    const alertDay = new Date();
+    Store.addObligation({ kind: "bill", name: "غاز متأخر", amount: 95, category: "فواتير", due: dayIso(-8), status: "due" });
+    Store.addObligation({ kind: "bill", name: "كهربا قريبة", amount: 420, category: "فواتير", due: dayIso(2), status: "due" });
+    Store.addObligation({ kind: "bill", name: "بعيدة", amount: 300, category: "فواتير", due: dayIso(20), status: "due" });
+    Store.addObligation({ kind: "bill", name: "مدفوعة", amount: 100, category: "فواتير", due: dayIso(-1), status: "paid" });
     const overNow = Store.overdueItems(alertDay);
     check("قائمة المتأخر فيها المتأخر بس", overNow.length === 1 && overNow[0].name === "غاز متأخر", JSON.stringify(overNow.map((o) => o.name)));
     const soonNow = Store.dueSoonItems(7, alertDay);

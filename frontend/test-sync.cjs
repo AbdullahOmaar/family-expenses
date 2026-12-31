@@ -327,6 +327,22 @@ console.log("== الصلاحيات وسجل التغييرات ==");
   check("مسح السجل بيبعت بصمة حذف لكل صف", tombs, ["chg-a", "chg-b"]);
   const push = Sync.changesFrom(StoreClear.state, "2026-12-09T12:00:00.000Z").filter((x) => x.table === "change_log" && x.deleted);
   check("البصمات بتتحول لصفوف deleted", push.map((x) => x.id).sort(), ["chg-a", "chg-b"]);
+
+  // سجل التغييرات معروض مقلّم (آخر ٥٠). الصف اللي بيخرج من النافذة مش حذف:
+  // السيرفر لسه محتفظ بيه، والتقليم مسؤوليته. من غير DISPLAY_CAPPED كان
+  // كل صف قديم بيتحسب حذف ويتبعت tombstone بيمسحه من كل الأجهزة.
+  const mkLog = (n) => Array.from({ length: n }, (_, i) => ({
+    id: "chg-" + i, at: "2026-12-09T10:00:00.000Z", memberId: "father",
+    memberName: "أبو كريم", role: "father", area: "expenses", text: "س" + i,
+  }));
+  const beforeState = { changeLog: mkLog(60), goals: [{ id: "goal-1", name: "هدف" }] };
+  const afterState = { changeLog: mkLog(60).slice(1), goals: [] };
+  const removed = Sync.removalsBetween(beforeState, afterState);
+  check("سجل التغييرات المقلّم مابيبعتش حذف",
+        removed.filter((x) => x.table === "change_log"), []);
+  check("الحذف الحقيقي في جدول تاني لسه بيتبعت",
+        removed.filter((x) => x.table === "goals").map((x) => x.id), ["goal-1"]);
+  check("DISPLAY_CAPPED فيه change_log", Sync.DISPLAY_CAPPED.change_log, true);
 }
 
   console.log("");
